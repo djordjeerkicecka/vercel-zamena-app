@@ -19,6 +19,78 @@ interface Props {
   onSwitchToRefund: () => void;
 }
 
+function ProductRow({ product }: { product: ProductListItemDTO }) {
+  return (
+    <>
+      {product.imageUrl ? (
+        <Image src={product.imageUrl} width={40} height={40} unoptimized alt="" className="h-10 w-10 shrink-0 rounded-md object-cover" />
+      ) : (
+        <span aria-hidden="true" className="h-10 w-10 shrink-0 rounded-md bg-gray-100" />
+      )}
+      <span className="min-w-0 break-words">{product.title}</span>
+    </>
+  );
+}
+
+function ProductPicker({ products, value, onSelect }: {
+  products: ProductListItemDTO[];
+  value: string | null;
+  onSelect: (id: string) => void;
+}) {
+  const selected = products.find((product) => product.productId === value);
+  return (
+    <div>
+      <span className="form-label">Izaberite artikal za zamenu</span>
+      <details
+        className="rounded-xl border border-gray-300 bg-white text-sm text-gray-900"
+        onBlur={(event) => {
+          if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+        }}
+        onKeyDown={(event) => {
+          const menu = event.currentTarget;
+          if (event.key === "Escape") {
+            menu.open = false;
+            menu.querySelector("summary")?.focus();
+          }
+          if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
+          event.preventDefault();
+          menu.open = true;
+          const buttons = Array.from(menu.querySelectorAll("button"));
+          const current = buttons.indexOf(event.target as HTMLButtonElement);
+          let next = current < 0 ? products.findIndex((p) => p === selected) : current + (event.key === "ArrowDown" ? 1 : -1);
+          if (event.key === "Home") next = 0;
+          if (event.key === "End") next = buttons.length - 1;
+          buttons[Math.max(0, Math.min(next, buttons.length - 1))]?.focus();
+        }}
+      >
+        <summary className="flex min-h-11 cursor-pointer items-center gap-2.5 px-3 py-2">
+          <span className="sr-only">Izaberite artikal za zamenu </span>
+          {selected ? <ProductRow product={selected} /> : "Izaberite artikal"}
+          <span aria-hidden="true" className="ml-auto">⌄</span>
+        </summary>
+        <div className="max-h-[min(300px,45vh)] overflow-y-auto overscroll-contain rounded-b-xl border-t">
+          {products.map((product) => (
+            <button
+              key={product.productId}
+              type="button"
+              aria-pressed={selected === product}
+              className="flex w-full items-center gap-2.5 px-3 py-2 text-left hover:bg-gray-50 focus-visible:-outline-offset-2 aria-pressed:bg-gray-100 aria-pressed:font-semibold"
+              onClick={(event) => {
+                const menu = event.currentTarget.closest("details")!;
+                menu.open = false;
+                menu.querySelector("summary")?.focus({ preventScroll: true });
+                if (selected !== product) onSelect(product.productId);
+              }}
+            >
+              <ProductRow product={product} />
+            </button>
+          ))}
+        </div>
+      </details>
+    </div>
+  );
+}
+
 type VariantsEntry =
   | { status: "loading" }
   | { status: "error" }
@@ -275,23 +347,11 @@ export function Step3ItemsExchange({ items, onChange, onNext, onBack, onSwitchTo
                   </div>
 
                   {item.exchangeMode === "drugi" && (
-                    <div>
-                      <label className="form-label">Izaberite artikal za zamenu</label>
-                      <select
-                        className="form-input"
-                        value={item.exchangeProductId ?? ""}
-                        onChange={(e) => setOtherProduct(item, e.target.value)}
-                      >
-                        <option value="" disabled>
-                          Izaberite artikal
-                        </option>
-                        {productList.map((p) => (
-                          <option key={p.productId} value={p.productId}>
-                            {p.title}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                    <ProductPicker
+                      products={productList}
+                      value={item.exchangeProductId ?? null}
+                      onSelect={(id) => setOtherProduct(item, id)}
+                    />
                   )}
 
                   {/* Variant / size picker for the effective exchange product */}

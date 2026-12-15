@@ -95,6 +95,7 @@ export interface ProductVariantsResultDTO {
 export interface ProductListItemDTO {
   productId: string;
   title: string;
+  imageUrl?: string | null;
 }
 
 // -- Form submission payload (client -> POST /api/tickets) --

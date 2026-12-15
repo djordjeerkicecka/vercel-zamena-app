@@ -186,7 +186,7 @@ export function getMockVariants(productId: string): ProductVariantsResultDTO {
 /** Generates a throwaway ticket number for demo submissions (not persisted). */
 export function getMockTicketNumber(): string {
   const suffix = Math.floor(Math.random() * 90000 + 10000);
-  return `ZR-${suffix}`;
+  return `TZ-${suffix}`;
 }
 
 // ---------------------------------------------------------------------------

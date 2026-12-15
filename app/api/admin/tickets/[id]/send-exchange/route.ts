@@ -78,7 +78,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
   }
 
   const otkupnina = Math.max(0, Math.round(parseFloat(body.otkupnina ?? "0") || 0));
-  const customNumber = `${ticket.ticket_number}-Z`;
+  const customNumber = `${ticket.ticket_number.replace(/^ZR-/, "TZ-")}-Z`;
 
   try {
     const { address, address_number } = splitStreet(street);

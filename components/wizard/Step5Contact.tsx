@@ -297,8 +297,7 @@ export function Step5Contact({
             i{" "}
             <a href="#" className="text-brand-600 underline">
               politikom privatnosti
-            </a>
-            .
+            </a>.{" "}<span aria-hidden="true" className="text-red-600">*</span>
           </span>
         </label>
 

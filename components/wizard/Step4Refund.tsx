@@ -139,7 +139,7 @@ export function Step4Refund({
             onChange={(e) => onRefundTermsConfirmedChange(e.target.checked)}
           />
           <span className="text-sm text-gray-700">
-            Potvrđujem da roba nije nošena i da je zahtev podnet u roku od 14 dana od prijema
+            Potvrđujem da roba nije nošena i da je zahtev podnet u roku od 14 dana od prijema{" "}<span aria-hidden="true" className="text-red-600">*</span>
           </span>
         </label>
 

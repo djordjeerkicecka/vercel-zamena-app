@@ -140,6 +140,7 @@ const PRODUCTS_LIST_QUERY = /* GraphQL */ `
         node {
           id
           title
+          featuredMedia { preview { image { url(transform: { maxWidth: 96, maxHeight: 96 }) } } }
           totalInventory
         }
       }
@@ -149,18 +150,29 @@ const PRODUCTS_LIST_QUERY = /* GraphQL */ `
 
 interface ProductsListQueryResult {
   products: {
-    edges: { node: { id: string; title: string; totalInventory: number | null } }[];
+    edges: {
+      node: {
+        id: string;
+        title: string;
+        totalInventory: number | null;
+        featuredMedia: { preview: { image: { url: string } | null } | null } | null;
+      };
+    }[];
   };
 }
 
 /**
  * Returns active products that can be offered as an alternative exchange article. Only products
  * with stock are included, so the customer can't pick something entirely sold out. Kept lightweight
- * (id + title); the actual variant/size availability is fetched on demand once a product is picked.
+ * (id, title and thumbnail); the actual variant/size availability is fetched on demand once a product is picked.
  */
 export async function listExchangeProducts(first = 100): Promise<ProductListItemDTO[]> {
   const data = await shopifyGraphQL<ProductsListQueryResult>(PRODUCTS_LIST_QUERY, { first });
   return data.products.edges
     .filter((e) => (e.node.totalInventory ?? 0) > 0)
-    .map((e) => ({ productId: e.node.id, title: e.node.title }));
+    .map(({ node }) => ({
+      productId: node.id,
+      title: node.title,
+      imageUrl: node.featuredMedia?.preview?.image?.url ?? null,
+    }));
 }

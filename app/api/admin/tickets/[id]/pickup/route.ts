@@ -108,7 +108,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
     );
   }
 
-  const customNumber = `${ticket.ticket_number}-P`;
+  const customNumber = `${ticket.ticket_number.replace(/^ZR-/, "TZ-")}-P`;
   try {
     const { address, address_number } = splitStreet(street);
     const order = await createPickup({
