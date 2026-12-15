@@ -65,6 +65,7 @@ function setup(t, { ticket = null, response = sample, order = null } = {}) {
     } },
   });
   const { GET } = load("app/status/[broj-porudzbine]/route.ts", {
+    "@/lib/shipmentLabels": load("lib/shipmentLabels.ts", {}),
     "@/lib/shipmentStatus": service, "@/lib/rateLimiter": load("lib/rateLimiter.ts", {}),
   });
   const lookup = value => GET(new NextRequest("https://example.org/status/test"), {
@@ -78,7 +79,10 @@ test("3012 and #3012 look up the same unfulfilled Shopify order without a tracki
   for (const input of ["3012", " #3012 "]) {
     const response = await lookup(input);
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { orderNumber: "3012", pending: true, status: "UNFULFILLED" });
+    assert.deepEqual(await response.json(), {
+      orderNumber: "3012", pending: true, status: "UNFULFILLED",
+      statusLabel: "Porudžbina još nije poslata.", history: [],
+    });
   }
   assert.deepEqual(calls.filter(([method]) => method === "in"), [
     ["in", "order_number", ["3012", "#3012"]], ["in", "order_number", ["3012", "#3012"]],
@@ -95,17 +99,37 @@ test("the active Shopify fulfillment resolves a private SPF code without returni
   const { lookup, fetch } = setup(t, { order: fulfilled });
   const response = await lookup("#3012");
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), {
+  const { history, ...summary } = await response.json();
+  assert.deepEqual(history.map(item => item.note), ["Četvrti", "Treći", "Drugi", "Prvi", "Kasnije"]);
+  assert.equal(history[0].date, "2026-04-04T00:00:00.000Z");
+  assert.equal(history[4].date, null);
+  assert.doesNotMatch(JSON.stringify(history), /Tajno|_id|SPF/);
+  assert.deepEqual(summary, {
     orderNumber: "3012", status: "DELIVERED", courier: "X EXPRESS",
+    statusLabel: "Pošiljka je isporučena.", packages: 1, weight: 0.46,
     contact: { name: "X Express", phone: "011 443 44 44", tel: "+381114434444" },
   });
+  assert.equal(fetch.mock.callCount(), 1);
+});
+
+test("Shopify can supply the SPF reference in a SlanjePaketa URL", async t => {
+  const info = { number: "OTHER123", url: "https://slanjepaketa.rs/tracking/" + sample.code + "?src=shop" };
+  const shipment = { ...fulfilled.fulfillments[1], trackingInfo: [info] };
+  const { lookup, fetch } = setup(t, { order: { ...fulfilled, fulfillments: [shipment] } });
+  const result = await (await lookup("3012")).json();
+  assert.equal(result.history.length, 5);
+  assert.equal(result.status, "DELIVERED");
+  info.url = "https://example.com/tracking/" + sample.code;
+  const other = await (await lookup("3012")).json();
+  assert.equal(other.status, "IN_TRANSIT");
+  assert.deepEqual(other.history, []);
   assert.equal(fetch.mock.callCount(), 1);
 });
 
 test("a missing tracking record falls back to the Shopify shipment status", async t => {
   const { lookup } = setup(t, { order: fulfilled, response: null });
   assert.deepEqual(await (await lookup("3012")).json(), {
-    orderNumber: "3012", status: "IN_TRANSIT", pending: false,
+    orderNumber: "3012", status: "IN_TRANSIT", pending: false, history: [], statusLabel: "Pošiljka je na putu.",
   });
 });
 
@@ -178,16 +202,22 @@ test("missing, invalid and rate limited requests", async t => {
 test("a pending exchange never falls back to the original delivery", async t => {
   const ticket = { status: "novo", ticket_shipments: [] };
   const { lookup, shopifyGraphQL } = setup(t, { ticket, order: fulfilled });
-  assert.deepEqual(await (await lookup("3012")).json(), { pending: true, status: "PROCESSING" });
+  assert.deepEqual(await (await lookup("3012")).json(), {
+    pending: true, status: "PROCESSING", statusLabel: "Pošiljka je u pripremi.", history: [],
+  });
   ticket.status = "odbijeno";
-  assert.deepEqual(await (await lookup("3012")).json(), { pending: false, status: "REJECTED" });
+  assert.deepEqual(await (await lookup("3012")).json(), {
+    pending: false, status: "REJECTED", statusLabel: "Slanje je odbijeno.", history: [],
+  });
   assert.equal(shopifyGraphQL.mock.callCount(), 0);
 });
 
 test("pending shipments have no fabricated events and invalid upstream data stays private", async t => {
   const ticket = { ticket_shipments: [{ kind: "ZAMENA", status: "PROCESSING" }] };
   const { lookup } = setup(t, { ticket, response: { code: "OTHER" } });
-  assert.deepEqual(await (await lookup("3014")).json(), { pending: true, status: "PROCESSING" });
+  assert.deepEqual(await (await lookup("3014")).json(), {
+    pending: true, status: "PROCESSING", statusLabel: "Pošiljka je u pripremi.", history: [],
+  });
   ticket.ticket_shipments[0].tracking_code = sample.code;
   assert.equal((await lookup("3014")).status, 502);
 });

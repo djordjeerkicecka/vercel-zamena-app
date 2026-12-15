@@ -3,36 +3,14 @@
 import { useState } from "react";
 import { parseOrderNumber } from "@/lib/orderNumber";
 
-const labels: Record<string, string> = {
-  UNFULFILLED: "Porudžbina još nije poslata.",
-  PROCESSING: "Pošiljka je u pripremi.",
-  IN_PROGRESS: "Pošiljka je u pripremi.",
-  ON_HOLD: "Slanje je privremeno zaustavljeno.",
-  SCHEDULED: "Slanje je zakazano.",
-  PARTIALLY_FULFILLED: "Deo porudžbine je poslat.",
-  FULFILLED: "Porudžbina je obrađena za slanje.",
-  MARKED_AS_FULFILLED: "Porudžbina je obrađena za slanje.",
-  CONFIRMED: "Slanje je potvrđeno.",
-  LABEL_PRINTED: "Pošiljka je spremna za kurira.",
-  LABEL_PURCHASED: "Pošiljka je spremna za kurira.",
-  CARRIER_PICKED_UP: "Kurir je preuzeo pošiljku.",
-  SENT: "Pošiljka je poslata.",
-  IN_TRANSIT: "Pošiljka je na putu.",
-  OUT_FOR_DELIVERY: "Pošiljka je kod kurira za dostavu.",
-  READY_FOR_PICKUP: "Pošiljka je spremna za preuzimanje.",
-  PICKED_UP: "Pošiljka je preuzeta.",
-  ATTEMPTED_DELIVERY: "Kurir je pokušao dostavu.",
-  DELAYED: "Isporuka kasni.",
-  DELIVERED: "Pošiljka je isporučena.",
-  NOT_DELIVERED: "Pošiljka nije isporučena.",
-  RETURN: "Pošiljka se vraća pošiljaocu.",
-  CANCELED: "Slanje je otkazano.",
-  REJECTED: "Slanje je odbijeno.",
-};
+const eventDate = new Intl.DateTimeFormat("sr-Latn-RS", {
+  timeZone: "Europe/Belgrade", day: "2-digit", month: "2-digit", year: "numeric",
+  hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
 
 interface Shipment {
-  status: string;
-  pending?: boolean;
+  statusLabel: string;
+  history: { note: string; date: string | null }[];
   courier?: string;
   contact?: { name: string; tel: string; phone: string } | null;
 }
@@ -96,16 +74,30 @@ export function StatusForm() {
         {result && (
           <div className="mt-6 border-t border-gray-200 pt-5">
             <p className="text-sm text-gray-500">Porudžbina #{parseOrderNumber(input)}</p>
-            <p className="mt-1 font-semibold">
-              {labels[result.status] ?? (result.pending
-                ? "Pošiljka je u pripremi."
-                : "Detalji o isporuci još nisu dostupni.")}
-            </p>
+            <p className="mt-1 font-semibold">{result.statusLabel}</p>
             {result.contact ? (
               <p className="mt-2 text-sm">
                 {result.contact.name} · <a className="underline" href={`tel:${result.contact.tel}`}>{result.contact.phone}</a>
               </p>
             ) : result.courier && <p className="mt-2 text-sm">{result.courier}</p>}
+            {result.history.length > 0 && (
+              <section className="mt-6">
+                <h2 className="text-sm font-semibold">Istorija pošiljke</h2>
+                <ol className="mt-4 text-sm">
+                  {result.history.map((event, index) => (
+                    <li key={index} className="relative ml-2 border-l border-gray-200 pb-5 pl-5 last:border-transparent last:pb-0">
+                      <span aria-hidden="true" className="absolute -left-1.5 top-1 h-3 w-3 rounded-full bg-emerald-700" />
+                      <p>{event.note}</p>
+                      {event.date && (
+                        <time dateTime={event.date} className="mt-1 block text-xs text-gray-500">
+                          {eventDate.format(new Date(event.date))}
+                        </time>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            )}
           </div>
         )}
       </div>

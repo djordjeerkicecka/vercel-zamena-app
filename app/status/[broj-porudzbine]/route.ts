@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimit, sweepExpiredBuckets } from "@/lib/rateLimiter";
 import { parseReference, shipmentStatus } from "@/lib/shipmentStatus";
+import { shipmentLabel } from "@/lib/shipmentLabels";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +23,12 @@ export async function GET(request: NextRequest, { params }: { params: { "broj-po
   if (!reference) return reply({ error: "invalid" }, 400);
   try {
     const shipment = await shipmentStatus(reference);
-    return shipment ? reply(shipment) : reply({ error: "not_found" }, 404);
+    if (!shipment) return reply({ error: "not_found" }, 404);
+    return reply({
+      ...shipment,
+      statusLabel: shipmentLabel(shipment.status, "pending" in shipment && shipment.pending),
+      history: "history" in shipment ? shipment.history : [],
+    });
   } catch {
     return reply({ error: "unavailable" }, 502);
   }

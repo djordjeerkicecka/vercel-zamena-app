@@ -81,12 +81,12 @@ async function originalShipmentStatus(orderNumber: string) {
   const order = await findOrderShipment(orderNumber);
   if (!order) return null;
 
-  // An order number is easy to guess. Do not expose the tracking code, recipient or
-  // free-form courier notes for store orders.
+  // Keep the tracking code and recipient details private for regular store orders.
   if (order.code && trackingPattern.test(order.code)) {
     const shipment = await track(order.code);
     if (shipment) {
-      return { orderNumber, status: shipment.status, courier: shipment.courier, contact: shipment.contact };
+      const { status, courier, contact, packages, weight, history } = shipment;
+      return { orderNumber, status, courier, contact, packages, weight, history };
     }
   }
   return { orderNumber, status: order.status, pending: order.pending };

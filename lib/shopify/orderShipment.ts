@@ -12,7 +12,7 @@ const SHIPMENT_QUERY = /* GraphQL */ `
           createdAt
           status
           displayStatus
-          trackingInfo { number }
+          trackingInfo { number url }
         }
       }
     }
@@ -27,8 +27,13 @@ interface ShipmentOrder {
     createdAt: string;
     status: string;
     displayStatus: string | null;
-    trackingInfo: { number: string | null }[];
+    trackingInfo: { number: string | null; url: string | null }[];
   }[];
+}
+
+function slanjePaketaCode(value: string | null) {
+  const match = /^(?:https:\/\/(?:www\.)?slanjepaketa\.rs\/tracking\/)?(SPF\d{2,37})\/?(?:[?#].*)?$/i.exec(value?.trim() ?? "");
+  return match?.[1].toUpperCase();
 }
 
 export async function findOrderShipment(orderNumber: string) {
@@ -44,10 +49,11 @@ export async function findOrderShipment(orderNumber: string) {
   const shipment = order.fulfillments
     .filter(item => item.status === "SUCCESS")
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
-  // Only send SlanjePaketa references to SlanjePaketa, never another carrier's number.
+  // Some fulfillments store a carrier number and a separate SlanjePaketa tracking URL.
+  // Extract the code locally. Never fetch a merchant-supplied URL.
   const code = shipment?.trackingInfo
-    .map(info => info.number?.trim().toUpperCase())
-    .find(number => number?.startsWith("SPF"));
+    .map(info => slanjePaketaCode(info.number) ?? slanjePaketaCode(info.url))
+    .find(Boolean);
   return {
     status: shipment?.displayStatus ?? order.displayFulfillmentStatus,
     pending: !shipment && order.displayFulfillmentStatus !== "FULFILLED",
