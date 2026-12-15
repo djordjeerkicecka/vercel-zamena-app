@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { parseOrderNumber } from "@/lib/orderNumber";
 import type { OrderLookupResultDTO } from "@/lib/types";
 
 interface Props {
@@ -27,8 +28,9 @@ export function Step2Order({
     e.preventDefault();
     setError(null);
 
-    if (!orderNumberInput.trim() || !phoneInput.trim()) {
-      setError("Unesite broj porudžbine i broj telefona.");
+    const orderNumber = parseOrderNumber(orderNumberInput);
+    if (!orderNumber || !phoneInput.trim()) {
+      setError("Unesite broj porudžbine (npr. 3012 ili #3012) i broj telefona.");
       return;
     }
 
@@ -37,7 +39,7 @@ export function Step2Order({
       const res = await fetch("/api/orders/lookup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderNumber: orderNumberInput, phone: phoneInput }),
+        body: JSON.stringify({ orderNumber, phone: phoneInput }),
       });
       const data = await res.json();
 
@@ -70,7 +72,7 @@ export function Step2Order({
             id="orderNumber"
             type="text"
             inputMode="numeric"
-            placeholder="npr. 1234 ili #1234"
+            placeholder="npr. 3012 ili #3012"
             className="form-input"
             value={orderNumberInput}
             onChange={(e) => onOrderNumberChange(e.target.value)}

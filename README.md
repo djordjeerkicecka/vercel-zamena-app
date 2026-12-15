@@ -2,7 +2,10 @@
 
 Aplikacija za obradu zamena i reklamacija u COD Shopify prodavnici:
 
-- **Javna forma za kupce** (`/zahtev`): kupac unese broj porudžbine ili telefon,
+- **Status pošiljke** (`/status`) kupac proverava brojem Shopify porudžbine, npr. `3012` ili `#3012`.
+  Ako postoji zahtev za zamenu, prikazuje se status zamenske pošiljke. U suprotnom
+  aplikacija proverava originalnu porudžbinu u primarnoj Shopify prodavnici.
+- **Javna forma za kupce** (`/zahtev`): kupac unese broj porudžbine i telefon,
   app povuče porudžbinu iz Shopify-ja, kupac izabere artikle za zamenu/refundaciju,
   veličine, slike, kontakt — i dobije potvrdu.
 - **Admin panel** (`/admin/tiketi`): lista tiketa, statusi, beleške, slike,
@@ -64,6 +67,11 @@ Nazivi/boje se menjaju na par mesta: `components/Logo.tsx`, `app/admin/layout.ts
 tekstovi u `components/wizard/` po želji.
 
 ## Napomene
+- Za proveru iz Shopify teme koriste se `GET /status/3012` ili `GET /api/status/3012`.
+  Izostavi znak `#` u URL-u ili ga kodiraj kao `%23`. Koristi broj iz potvrde
+  porudžbine (`Order.name`). Direktan unos SPF koda više nije podržan.
+  Za redovne porudžbine server koristi SPF kod iz Shopify podataka o slanju
+  kada je dostupan. Do tada se prikazuje Shopify status obrade porudžbine.
 - Poštarina na SP nalozima: pickup ide na pošiljaoca, slanje zamene na kupca —
   podešeno u `lib/slanjepaketa.ts` (`pay: "SENDER"` / `pay: "RECIPIENT"`), promeni
   po svom dogovoru sa kurirom.

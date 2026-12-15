@@ -1,4 +1,6 @@
 import { getOrder } from "@/lib/slanjepaketa";
+import { findOrderShipment } from "@/lib/shopify/orderShipment";
+import { parseOrderNumber } from "@/lib/orderNumber";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
 
 const publicBase = "https://softver.slanjepaketa.rs/api/v1";
@@ -6,12 +8,10 @@ const trackingPattern = /^[A-Z0-9][A-Z0-9-]{4,39}$/;
 const ticketPattern = /^(TZ|ZR)-\d{5,12}(-Z)?$/;
 
 export function parseReference(input: string) {
+  const orderNumber = parseOrderNumber(input);
+  if (orderNumber) return { kind: "order", value: orderNumber };
   const value = input.trim().toUpperCase();
-  if (/^#?\d{1,16}$/.test(value)) return { kind: "order", value: value.replace(/^#/, "") };
   if (ticketPattern.test(value)) return { kind: "ticket", value: value.replace(/-Z$/, "") };
-  if (!/^(TZ|ZR)-/.test(value) && trackingPattern.test(value) && /\d/.test(value)) {
-    return { kind: "code", value };
-  }
   return null;
 }
 
@@ -77,20 +77,33 @@ async function track(code: string) {
   };
 }
 
+async function originalShipmentStatus(orderNumber: string) {
+  const order = await findOrderShipment(orderNumber);
+  if (!order) return null;
+
+  // An order number is easy to guess. Do not expose the tracking code, recipient or
+  // free-form courier notes for store orders.
+  if (order.code && trackingPattern.test(order.code)) {
+    const shipment = await track(order.code);
+    if (shipment) {
+      return { orderNumber, status: shipment.status, courier: shipment.courier, contact: shipment.contact };
+    }
+  }
+  return { orderNumber, status: order.status, pending: order.pending };
+}
+
 export async function shipmentStatus(reference: NonNullable<ReturnType<typeof parseReference>>) {
   const { kind, value } = reference;
-  if (kind === "code") return track(value);
-
   const query = createSupabaseServiceRoleClient()
     .from("tickets")
-    .select("exchange_tracking_number, ticket_shipments(kind, sp_order_id, tracking_code, status, created_at)")
+    .select("status, exchange_tracking_number, ticket_shipments(kind, sp_order_id, tracking_code, status, created_at)")
     .eq("type", "ZAMENA");
   const matching = kind === "ticket"
     ? query.eq("ticket_number", value)
     : query.in("order_number", [value, "#" + value]);
   const { data, error } = await matching.order("created_at", { ascending: false }).limit(1).maybeSingle();
   if (error) throw new Error("Ticket lookup failed");
-  if (!data) return kind === "order" && value.length >= 8 ? track(value) : null;
+  if (!data) return kind === "order" ? originalShipmentStatus(value) : null;
 
   const shipment = data.ticket_shipments
     .filter(row => row.kind === "ZAMENA")
@@ -104,7 +117,11 @@ export async function shipmentStatus(reference: NonNullable<ReturnType<typeof pa
     status = order.courier_details.status;
   }
   if (!code) code = text(data.exchange_tracking_number).toUpperCase();
-  if (!code) return shipment ? { pending: true, status } : null;
+  // A pending exchange must not show the original parcel as already delivered.
+  if (!code) {
+    if (!shipment && data.status === "odbijeno") return { status: "REJECTED", pending: false };
+    return { pending: true, status: status ?? "PROCESSING" };
+  }
   if (!trackingPattern.test(code)) return null;
   return track(code);
 }

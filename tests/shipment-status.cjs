@@ -25,7 +25,17 @@ const sample = {
   ],
 };
 
-function setup(t, ticket = null, response = sample) {
+const unfulfilled = { name: "#3012", cancelledAt: null, displayFulfillmentStatus: "UNFULFILLED", fulfillments: [] };
+const fulfilled = {
+  ...unfulfilled, displayFulfillmentStatus: "FULFILLED",
+  fulfillments: [
+    { status: "CANCELLED", createdAt: "2026-12-15", trackingInfo: [{ number: "SPF999999" }] },
+    { status: "SUCCESS", createdAt: "2026-12-14", displayStatus: "IN_TRANSIT",
+      trackingInfo: [{ number: null }, { number: "OTHER12345" }, { number: " spf1234567890 " }] },
+  ],
+};
+
+function setup(t, { ticket = null, response = sample, order = null } = {}) {
   const previous = process.env.SLANJEPAKETA_TOKEN;
   process.env.SLANJEPAKETA_TOKEN = "test";
   t.after(() => {
@@ -42,7 +52,12 @@ function setup(t, ticket = null, response = sample) {
     assert.equal(init.cache, "no-store");
     return Response.json(response, { status: response ? 200 : 404 });
   });
+  const shopifyGraphQL = t.mock.fn(async () => ({ orders: { nodes: order ? [order] : [] } }));
   const service = load("lib/shipmentStatus.ts", {
+    "@/lib/orderNumber": load("lib/orderNumber.ts", {}),
+    "@/lib/shopify/orderShipment": load("lib/shopify/orderShipment.ts", {
+      "./client": { shopifyGraphQL },
+    }),
     "@/lib/supabase/server": { createSupabaseServiceRoleClient: () => db },
     "@/lib/slanjepaketa": { getOrder: async id => {
       assert.equal(id, "send");
@@ -55,12 +70,75 @@ function setup(t, ticket = null, response = sample) {
   const lookup = value => GET(new NextRequest("https://example.org/status/test"), {
     params: { "broj-porudzbine": value },
   });
-  return { lookup, calls, fetch };
+  return { lookup, calls, fetch, shopifyGraphQL };
 }
 
-test("public code returns only masked details and all events, newest first, pending last", async t => {
-  const { lookup, calls } = setup(t);
-  const response = await lookup(" spf1234567890 ");
+test("3012 and #3012 look up the same unfulfilled Shopify order without a tracking number", async t => {
+  const { lookup, calls, fetch, shopifyGraphQL } = setup(t, { order: unfulfilled });
+  for (const input of ["3012", " #3012 "]) {
+    const response = await lookup(input);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { orderNumber: "3012", pending: true, status: "UNFULFILLED" });
+  }
+  assert.deepEqual(calls.filter(([method]) => method === "in"), [
+    ["in", "order_number", ["3012", "#3012"]], ["in", "order_number", ["3012", "#3012"]],
+  ]);
+  assert.equal(shopifyGraphQL.mock.callCount(), 2);
+  for (const { arguments: [query, vars] } of shopifyGraphQL.mock.calls) {
+    assert.deepEqual(vars, { query: "name:#3012" });
+    assert.doesNotMatch(query, /email|phone|customer|address/i);
+  }
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("the active Shopify fulfillment resolves a private SPF code without returning personal details", async t => {
+  const { lookup, fetch } = setup(t, { order: fulfilled });
+  const response = await lookup("#3012");
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    orderNumber: "3012", status: "DELIVERED", courier: "X EXPRESS",
+    contact: { name: "X Express", phone: "011 443 44 44", tel: "+381114434444" },
+  });
+  assert.equal(fetch.mock.callCount(), 1);
+});
+
+test("a missing tracking record falls back to the Shopify shipment status", async t => {
+  const { lookup } = setup(t, { order: fulfilled, response: null });
+  assert.deepEqual(await (await lookup("3012")).json(), {
+    orderNumber: "3012", status: "IN_TRANSIT", pending: false,
+  });
+});
+
+test("another carrier's number is not sent to SlanjePaketa", async t => {
+  const shipment = { ...fulfilled.fulfillments[1], trackingInfo: [{ number: "OTHER12345" }] };
+  const { lookup, fetch } = setup(t, { order: { ...fulfilled, fulfillments: [shipment] } });
+  assert.equal((await (await lookup("3012")).json()).status, "IN_TRANSIT");
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("never tracks canceled orders, partial matches, or digits submitted as courier codes", async t => {
+  const { lookup, fetch } = setup(t, { order: { ...fulfilled, cancelledAt: "2026-12-15" } });
+  assert.equal((await (await lookup("3012")).json()).status, "CANCELED");
+  assert.equal((await lookup("301")).status, 404);
+  assert.equal((await lookup("1234567890")).status, 404);
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("SPF and other tracking codes are invalid public inputs", async t => {
+  const { lookup, calls, fetch, shopifyGraphQL } = setup(t);
+  for (const input of [sample.code, " spf1234567890 ", "#SPF12345", "##3012", "3012xyz", "12345678901234567"]) {
+    assert.equal((await lookup(input)).status, 400);
+  }
+  assert.deepEqual(calls, []);
+  assert.equal(fetch.mock.callCount(), 0);
+  assert.equal(shopifyGraphQL.mock.callCount(), 0);
+});
+
+test("replacement returns only masked details and all events, newest first, pending last", async t => {
+  const { lookup, shopifyGraphQL } = setup(t, { ticket: { ticket_shipments: [
+    { kind: "ZAMENA", tracking_code: " spf1234567890 " },
+  ] } });
+  const response = await lookup("3012");
   assert.equal(response.status, 200);
   assert.match(response.headers.get("cache-control"), /no-store/);
   const result = await response.json();
@@ -68,37 +146,48 @@ test("public code returns only masked details and all events, newest first, pend
   assert.equal(result.history.at(-1).date, null);
   assert.doesNotMatch(JSON.stringify(result), /Tajno|Primer|Kupac/);
   assert.equal(result.contact.tel, "+381114434444");
-  assert.deepEqual(calls, []);
+  assert.equal(shopifyGraphQL.mock.callCount(), 0);
 });
 
 test("Shopify order resolves only the outbound replacement even if webhook has not arrived", async t => {
-  const { lookup, calls } = setup(t, { ticket_shipments: [
+  const { lookup, calls } = setup(t, { ticket: { ticket_shipments: [
     { kind: "PREUZIMANJE", tracking_code: "OTHER123" },
     { kind: "ZAMENA", sp_order_id: "send" },
-  ] });
+  ] } });
   assert.equal((await (await lookup("#3014")).json()).code, sample.code);
   assert.ok(calls.some(([, key, val]) => key === "type" && val === "ZAMENA"));
   assert.ok(calls.some(([, key, val]) => key === "order_number" && val[0] === "3014"));
 });
 
 test("ticket code and manually entered tracking code", async t => {
-  const { lookup, calls } = setup(t, { ticket_shipments: [], exchange_tracking_number: sample.code });
+  const { lookup, calls } = setup(t, { ticket: { ticket_shipments: [], exchange_tracking_number: sample.code } });
   assert.equal((await lookup("TZ-00012-Z")).status, 200);
   assert.ok(calls.some(([, key, val]) => key === "ticket_number" && val === "TZ-00012"));
 });
 
 test("missing, invalid and rate limited requests", async t => {
-  const { lookup, fetch } = setup(t, null, null);
+  const { lookup, fetch } = setup(t);
   assert.equal((await lookup("../admin")).status, 400);
   assert.equal((await lookup("3014")).status, 404);
-  assert.equal((await lookup(sample.code)).status, 404);
+  assert.equal((await lookup("TZ-00012")).status, 404);
   for (let i = 0; i < 12; i++) await lookup("!");
   assert.equal((await lookup("3014")).status, 429);
-  assert.equal(fetch.mock.callCount(), 1);
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("a pending exchange never falls back to the original delivery", async t => {
+  const ticket = { status: "novo", ticket_shipments: [] };
+  const { lookup, shopifyGraphQL } = setup(t, { ticket, order: fulfilled });
+  assert.deepEqual(await (await lookup("3012")).json(), { pending: true, status: "PROCESSING" });
+  ticket.status = "odbijeno";
+  assert.deepEqual(await (await lookup("3012")).json(), { pending: false, status: "REJECTED" });
+  assert.equal(shopifyGraphQL.mock.callCount(), 0);
 });
 
 test("pending shipments have no fabricated events and invalid upstream data stays private", async t => {
-  const { lookup } = setup(t, { ticket_shipments: [{ kind: "ZAMENA", status: "PROCESSING" }] }, { code: "OTHER" });
+  const ticket = { ticket_shipments: [{ kind: "ZAMENA", status: "PROCESSING" }] };
+  const { lookup } = setup(t, { ticket, response: { code: "OTHER" } });
   assert.deepEqual(await (await lookup("3014")).json(), { pending: true, status: "PROCESSING" });
-  assert.equal((await lookup(sample.code)).status, 502);
+  ticket.ticket_shipments[0].tracking_code = sample.code;
+  assert.equal((await lookup("3014")).status, 502);
 });

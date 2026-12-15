@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import type { RequestType } from "@/lib/types";
 
 interface Props {
@@ -65,6 +66,9 @@ export function Step1Type({ type, onChange, onNext }: Props) {
       <button type="button" className="btn-primary mt-8 w-full" disabled={!type} onClick={onNext}>
         Dalje
       </button>
+      <Link href="/status" className="mt-5 block text-center text-sm underline underline-offset-4">
+        Proveri status pošiljke
+      </Link>
     </div>
   );
 }

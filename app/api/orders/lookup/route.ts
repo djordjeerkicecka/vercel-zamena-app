@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { parseOrderNumber } from "@/lib/orderNumber";
 import { findOrderByNumberAndPhone } from "@/lib/shopify/orders";
 import { checkRateLimit, sweepExpiredBuckets } from "@/lib/rateLimiter";
 import { isDemoMode, getMockOrder } from "@/lib/demo";
@@ -34,19 +35,18 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Neispravan zahtev." }, { status: 400 });
   }
 
-  const orderNumber = body.orderNumber?.trim();
-  const phone = body.phone?.trim();
+  const orderNumber = typeof body?.orderNumber === "string" && parseOrderNumber(body.orderNumber);
+  const phone = typeof body?.phone === "string" && body.phone.trim();
 
   if (!orderNumber || !phone) {
     return NextResponse.json(
-      { error: "Unesite broj porudžbine i broj telefona." },
+      { error: "Unesite broj porudžbine (npr. 3012 ili #3012) i broj telefona." },
       { status: 400 }
     );
   }
 
-  // Demo mode: return a fake order for any input so the wizard steps can be previewed.
   if (isDemoMode()) {
-    return NextResponse.json({ order: getMockOrder() });
+    return NextResponse.json({ order: { ...getMockOrder(), orderNumber } });
   }
 
   try {

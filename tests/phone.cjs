@@ -68,6 +68,7 @@ function lookup(orderPhone = bosnian, shippingPhone = null) {
   });
   const route = load('app/api/orders/lookup/route.ts', {
     'next/server': next, '@/lib/shopify/orders': orders,
+    '@/lib/orderNumber': load('lib/orderNumber.ts'),
     '@/lib/rateLimiter': { checkRateLimit: () => ({ allowed: true }), sweepExpiredBuckets: () => {} },
     '@/lib/demo': { isDemoMode: () => false },
   });
@@ -87,6 +88,17 @@ test('order lookup verifies a Bosnian number from either order-level phone field
     assert.equal((await result.json()).order.orderNumber, '1234');
     assert.deepEqual(calls, [{ query: 'name:#1234' }]);
   }
+});
+
+test('the exchange form requires an exact order number and still checks the phone', async () => {
+  const { route, calls } = lookup();
+  const check = async (orderNumber, phone = bosnian) => (await route.POST(request({ orderNumber, phone }))).status;
+  assert.equal(await check('SPF1234567890'), 400);
+  assert.equal(await check('#1234', ''), 400);
+  assert.deepEqual(calls, []);
+  assert.equal(await check(' #1234 '), 200);
+  assert.equal(await check('#123'), 404);
+  assert.equal(await check('#1234', '+387601234568'), 404);
 });
 
 test('lookup rejects a different subscriber or country, and skips Shopify for invalid lengths', async () => {

@@ -101,12 +101,6 @@ interface OrderLookupQueryResult {
   };
 }
 
-function normalizeOrderNumberForSearch(raw: string): string {
-  const trimmed = raw.trim();
-  const digitsOnly = trimmed.replace(/^#/, "");
-  return `#${digitsOnly}`;
-}
-
 function phoneMatchesOrder(
   order: OrderLookupQueryResult["orders"]["edges"][number]["node"],
   targetPhone: string
@@ -126,20 +120,20 @@ function phoneMatchesOrder(
  * two cases in the response, to avoid leaking whether an order exists.
  */
 export async function findOrderByNumberAndPhone(
-  orderNumberRaw: string,
+  orderNumber: string,
   phoneRaw: string
 ): Promise<OrderLookupResultDTO | null> {
   const targetPhone = normalizePhone(phoneRaw);
   if (!targetPhone) return null;
 
-  const searchTerm = normalizeOrderNumberForSearch(orderNumberRaw);
+  const searchTerm = `#${orderNumber}`;
   const data = await shopifyGraphQL<OrderLookupQueryResult>(ORDER_LOOKUP_QUERY, {
     query: `name:${searchTerm}`,
   });
 
   const order = data.orders.edges[0]?.node ?? null;
 
-  if (!order) return null;
+  if (!order || order.name !== searchTerm) return null;
   if (!phoneMatchesOrder(order, targetPhone)) return null;
 
   const customerName =
