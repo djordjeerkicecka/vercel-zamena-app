@@ -7,10 +7,12 @@ Aplikacija za obradu zamena i reklamacija u COD Shopify prodavnici:
   aplikacija proverava originalnu porudžbinu u primarnoj Shopify prodavnici.
 - **Javna forma za kupce** (`/zahtev`): kupac unese broj porudžbine i telefon,
   app povuče porudžbinu iz Shopify-ja, kupac izabere artikle za zamenu/refundaciju,
-  veličine, slike, kontakt — i dobije potvrdu.
+  veličine, slike i kontakt. Za novu zamenu aplikacija ponovo proverava porudžbinu i artikle,
+  čuva tiket i odmah šalje SlanjePaketa nalog za preuzimanje kod kupca. Kada SlanjePaketa
+  prihvati nalog, tiket dobija status `odobreno`. Refundacije ostaju u ručnoj obradi.
 - **Admin panel** (`/admin/tiketi`): lista tiketa, statusi, beleške, slike,
-  i **kurir dugmad** — zakaži otkup paketa (pickup) i pošalji zamenski paket
-  direktno kroz SlanjePaketa API, sa praćenjem statusa pošiljke.
+  praćenje i ručno zakazivanje preuzimanja. Podrška šalje zamenski artikal nakon što
+  povrat stigne u magacin i po potrebi unosi iznos doplate.
 
 Stack: Next.js 14 (App Router) + Supabase (baza, auth, storage) + Vercel.
 
@@ -39,7 +41,14 @@ Aktivacija koristi postojeći Supabase projekat i ne zahteva promene Shopify tem
 
 ### 3. SlanjePaketa
 1. Traži API token od SlanjePaketa podrške.
-2. Upiši ga u `.env.local` (`SLANJEPAKETA_TOKEN`).
+2. Podesi `SLANJEPAKETA_TOKEN` i `SLANJEPAKETA_BASE_URL` na serveru.
+3. Za probu koristi `DEMO_MODE=true` ili `node --test tests/exchange-pickup.cjs`.
+   U produkciji slanje forme za zamenu može odmah zakazati stvarnog kurira.
+
+Ako preuzimanje nije potvrđeno, tiket ostaje u statusu `novo` sa beleškom za podršku.
+Pre ručnog zakazivanja proveri u SlanjePaketa da li nalog sa oznakom tiketa (npr.
+`TZ-00001-P`) već postoji. Ako postoji, nemoj slati novi nalog. Ponovljena prijava
+istog artikla ne zakazuje novi dolazak dok je prethodni zahtev otvoren.
 
 ### 4. Pokretanje
 ```bash
@@ -47,7 +56,7 @@ cp .env.example .env.local   # pa popuni vrednosti
 npm install
 npm run dev                  # http://localhost:3000
 ```
-Za probu bez ijednog naloga: postavi `DEMO_MODE=1` u `.env.local` — app radi sa
+Za probu bez ijednog naloga: postavi `DEMO_MODE=true` u `.env.local` — app radi sa
 fiktivnim podacima.
 
 ### 5. Deploy (Vercel)

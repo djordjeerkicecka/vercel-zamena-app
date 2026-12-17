@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 interface ShipmentRow {
   id: string;
   kind: "PREUZIMANJE" | "ZAMENA";
+  sp_order_id: string;
   sp_number: number | null;
   custom_number: string;
   status: string;
@@ -138,6 +139,13 @@ export function KurirCard({ ticketId, ticketType, defaults, returnSkus, exchange
   }
 
   function renderRow(row: ShipmentRow) {
+    if (row.kind === "PREUZIMANJE" && !row.sp_order_id) {
+      return (
+        <p key={row.id} className="rounded-lg bg-amber-50 p-2.5 text-sm text-amber-800">
+          Čeka se potvrda preuzimanja za {row.custom_number}. Osvežite status ili proverite nalog u SlanjePaketa.
+        </p>
+      );
+    }
     const labels = row.kind === "PREUZIMANJE" ? PICKUP_LABELS : SEND_LABELS;
     return (
       <div key={row.id} className="rounded-lg border border-gray-100 p-2.5 text-sm">
@@ -175,13 +183,13 @@ export function KurirCard({ ticketId, ticketType, defaults, returnSkus, exchange
       <div className="mt-2 space-y-2">
         {shipments.filter((s) => !["CANCELED", "REJECTED"].includes(s.status)).map(renderRow)}
 
-        {!pickup && (
+        {!loading && !pickup && (
           <button type="button" className="btn-primary w-full" onClick={() => openDialog("pickup")} disabled={busy}>
             Zakaži preuzimanje od kupca
           </button>
         )}
 
-        {ticketType === "ZAMENA" && !send && pickup && (
+        {ticketType === "ZAMENA" && !send && pickup?.sp_order_id && (
           <button
             type="button"
             className="btn-secondary w-full"

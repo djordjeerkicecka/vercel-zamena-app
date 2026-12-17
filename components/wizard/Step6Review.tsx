@@ -88,7 +88,7 @@ export function Step6Review({
         {type === "ZAMENA" && (
           <div>
             <p className="text-xs font-semibold uppercase text-gray-400">
-              Adresa za slanje zamenskog artikla
+              Adresa za preuzimanje i dostavu
             </p>
             <p className="text-gray-700">
               {shippingAddress.address1}
@@ -116,8 +116,9 @@ export function Step6Review({
 
       {type === "ZAMENA" && (
         <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-          <p className="font-semibold">Kako teče proces zamene:</p>
+          <p className="font-semibold">Kako teče zamena</p>
           <ul className="mt-1 list-disc space-y-1 pl-5">
+            <li>Čim pošaljete zahtev, zakazujemo preuzimanje paketa na navedenoj adresi.</li>
             {EXCHANGE_LOGISTICS_NOTES.map((note) => (
               <li key={note}>{note}</li>
             ))}
@@ -132,7 +133,7 @@ export function Step6Review({
           Nazad
         </button>
         <button type="button" className="btn-primary flex-1" onClick={onSubmit} disabled={submitting}>
-          {submitting ? "Slanje..." : "Pošalji zahtev"}
+          {submitting ? "Slanje..." : type === "ZAMENA" ? "Zakaži preuzimanje" : "Pošalji zahtev"}
         </button>
       </div>
     </div>

@@ -102,7 +102,7 @@ export function WizardForm() {
   }
 
   async function handleSubmit() {
-    if (!state.order || !state.type) return;
+    if (!state.order || !state.type || submitting) return;
     setSubmitting(true);
     setSubmitError(null);
 
@@ -112,6 +112,7 @@ export function WizardForm() {
       type: state.type,
       orderId: state.order.orderId,
       orderNumber: state.order.orderNumber,
+      orderPhone: isExchange ? state.phoneInput : undefined,
       customerName: state.customerName,
       email: state.email,
       phone: state.contactPhone,
@@ -164,9 +165,11 @@ export function WizardForm() {
         return;
       }
 
-      router.push(
-        `/zahtev/potvrda?broj=${encodeURIComponent(data.ticketNumber)}&tip=${state.type}`
-      );
+      const query = new URLSearchParams({ broj: data.ticketNumber, tip: state.type });
+      if (isExchange && typeof data.pickupScheduled === "boolean") {
+        query.set("preuzimanje", data.pickupScheduled ? "zakazano" : "provera");
+      }
+      router.replace(`/zahtev/potvrda?${query}`);
     } catch {
       setSubmitError("Greška prilikom slanja zahteva. Pokušajte ponovo.");
     } finally {

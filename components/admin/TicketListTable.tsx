@@ -15,7 +15,7 @@ interface TicketRow {
   type: "ZAMENA" | "REFUNDACIJA";
   status: TicketStatus;
   ticket_items: { price: number; quantity: number }[];
-  ticket_shipments?: { kind: string; status: string }[];
+  ticket_shipments?: { kind: string; status: string; sp_order_id: string }[];
 }
 
 function ticketAmount(items: { price: number; quantity: number }[]): number {
@@ -23,7 +23,7 @@ function ticketAmount(items: { price: number; quantity: number }[]): number {
 }
 
 // Compact courier state for the list: the most relevant active shipment per ticket.
-function courierChip(shipments?: { kind: string; status: string }[]): { label: string; cls: string } | null {
+function courierChip(shipments?: TicketRow["ticket_shipments"]): { label: string; cls: string } | null {
   const active = (shipments ?? []).filter((s) => !["CANCELED", "REJECTED"].includes(s.status));
   if (active.length === 0) return null;
   const send = active.find((s) => s.kind === "ZAMENA");
@@ -39,6 +39,7 @@ function courierChip(shipments?: { kind: string; status: string }[]): { label: s
     if (m) return { label: m[0], cls: m[1] };
   }
   if (pickup) {
+    if (!pickup.sp_order_id) return { label: "Proveriti preuzimanje", cls: "bg-amber-100 text-amber-700" };
     const map: Record<string, [string, string]> = {
       PROCESSING: ["Preuzimanje: zakazano", "bg-blue-100 text-blue-700"],
       SENT: ["Kurir preuzeo", "bg-amber-100 text-amber-700"],

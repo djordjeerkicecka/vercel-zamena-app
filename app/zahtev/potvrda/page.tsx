@@ -5,7 +5,7 @@ import { EXCHANGE_LOGISTICS_NOTES } from "@/lib/constants";
 export default function PotvrdaPage({
   searchParams,
 }: {
-  searchParams: { broj?: string; tip?: string };
+  searchParams: { broj?: string; tip?: string; preuzimanje?: string };
 }) {
   const ticketNumber = searchParams.broj;
   const isExchange = searchParams.tip === "ZAMENA";
@@ -28,7 +28,13 @@ export default function PotvrdaPage({
         </div>
 
         <h1 className="text-xl font-bold text-gray-900">Hvala na zahtevu!</h1>
-        <p className="mt-2 text-gray-600">Očekujte email sa potvrdom.</p>
+        <p className="mt-2 text-gray-600">
+          {isExchange && searchParams.preuzimanje === "zakazano"
+            ? "Preuzimanje paketa je zakazano. Pripremite paket za kurira na adresi koju ste naveli."
+            : isExchange && searchParams.preuzimanje === "provera"
+              ? "Zahtev je sačuvan. Naš tim će proveriti preuzimanje paketa. Nema potrebe da ponovo šaljete zahtev."
+              : "Očekujte email sa potvrdom."}
+        </p>
 
         {ticketNumber && (
           <div className="mt-6 rounded-xl bg-brand-50 px-4 py-3">
@@ -39,7 +45,7 @@ export default function PotvrdaPage({
 
         {isExchange && (
           <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-left text-sm text-amber-800">
-            <p className="font-semibold">Šta dalje:</p>
+            <p className="font-semibold">Šta dalje</p>
             <ul className="mt-1 list-disc space-y-1 pl-5">
               {EXCHANGE_LOGISTICS_NOTES.map((note) => (
                 <li key={note}>{note}</li>

@@ -34,9 +34,8 @@ This is a separately hosted website. There is no theme app extension, app proxy,
 4. For an exchange, select another variant of the same product or a different active product with stock. A variant is selectable only when Shopify reports it available for sale and its inventory quantity is greater than zero.
 5. For a refund, select a reason per item, provide an 18-digit bank account, account owner, received date, and acceptance of the refund terms. The bank check validates digit count, not account ownership or checksum. The 14-day condition is displayed and acknowledged; elapsed days are not enforced.
 6. Confirm contact information. Exchanges also collect the replacement address. Both flows require one receipt photo and one to three product photos. Images are compressed in the browser and uploaded before final submission.
-7. Submit. The server creates a ticket such as `ZR-00001`, its item rows, and photo references. The browser displays a confirmation page.
-
-The confirmation page says to expect an email, but there is no email delivery integration. A successful confirmation also does not mean a courier has been booked.
+7. On exchange submission, the server rechecks the Shopify order, original phone, line IDs, SKUs and quantities. After saving the ticket (for example `TZ-00001`), items and photo references, it immediately requests a SlanjePaketa pickup. A confirmed booking changes the ticket to `odobreno`. The confirmation page distinguishes a scheduled pickup from a saved request needing staff review.
+8. Refunds remain manual. The app has no email delivery integration.
 
 ### Staff flow
 
@@ -44,7 +43,7 @@ Staff can filter/search tickets, view details and privately stored photos, add n
 
 The status dropdown offers new, in progress, approved, and rejected. The closing actions for completed/rejected requests both archive the ticket and record the outcome in a note. Archiving can optionally delete photos. Ticket and courier statuses are separate: courier delivery does not automatically close the support ticket.
 
-Staff can book a pickup from the customer, then send a replacement after the pickup reaches the warehouse. An explicit force option can bypass the warehouse-arrival check. Replacement cash-on-delivery surcharge is entered by staff; the app does not calculate a price difference from Shopify. Cancellation is allowed while the courier order is `PROCESSING`.
+If a pickup is unconfirmed, check the ticket notes and the provider for the ticket reference before booking manually. Staff send a replacement after the pickup reaches the warehouse. An explicit force option can bypass the warehouse-arrival check. Replacement cash-on-delivery surcharge is entered by staff; the app does not calculate a price difference from Shopify. Cancellation is allowed while the courier order is `PROCESSING`.
 
 Refund requests omit the shipping address from their saved payload. Support must enter a pickup address in the courier dialog for these requests.
 
@@ -181,7 +180,7 @@ You can test order lookup, ticket persistence, images, and staff actions without
 
 ## 8. SlanjePaketa setup and boundary
 
-The app sends real HTTP requests to the configured API whenever staff confirm a courier booking in connected mode. `DEMO_MODE=false` is not a courier sandbox, and a Shopify test order does not make an external courier job a test job.
+Submitting a new exchange or confirming a staff booking in connected mode sends a real request to the configured courier API. `DEMO_MODE=false` is not a courier sandbox, and a Shopify test order does not make an external courier job a test job.
 
 Ask SlanjePaketa for a test account/token or an explicitly agreed test process, the correct API root, usable courier identifier, warehouse/return address configuration, and active test catalog SKUs. Confirm the meaning of shipping payer fields on that account. The implementation uses `Authorization: Private <token>`, `/product-orders`, `PICK_UP_PACKAGE` / `SEND_PACKAGE`, and defaults to D Express. These are findings from the source; provider behavior and sandbox availability were not verified. Start from the [provider's API documentation](https://slanjepaketa.rs/api).
 
@@ -250,7 +249,7 @@ Run demo checks first, then repeat the connected cases with demo disabled. Check
 | Bad webhook key | HTTP 403 |
 | Valid status/tracking callback | Matching row changes; exchange tracking mirrored to the ticket |
 | Duplicate callback | Same shipment status does not create another identical status-change note |
-| Cancel and retry | Cancellation only while processing; use a fresh ticket until the retry bug below is fixed |
+| Cancel and retry | A canceled pickup can be booked again with a new reference. Use a fresh ticket for outbound retry tests |
 
 ## 10. Findings to address before real customer use
 
@@ -259,14 +258,14 @@ These are source findings, not a claim that the live integrations have been pene
 | Priority | Finding | Consequence / next action |
 | --- | --- | --- |
 | Before public exposure | Public image DELETE accepts any provided storage path and deletes through the service-role client, without ownership verification | Bind uploads/deletes to a verified request or draft. A private bucket does not protect an unauthenticated privileged endpoint |
-| Before public exposure | Final ticket submission trusts browser-provided order/items/SKUs/prices and image paths; it is not bound to the verified order lookup | Revalidate order ownership and line items server-side; verify quantities, replacement eligibility, image ownership and current stock |
+| Before public exposure | Refund submission trusts browser-provided order data. Exchange targets, prices and image ownership still need validation | Verify refund eligibility, replacement stock, prices and image ownership on the server |
 | Before public exposure | All Supabase authenticated users are support admins | Disable signup now; add explicit staff authorization before broadening identity features |
-| Before public exposure | Upload and submission endpoints have no rate limiter; lookup limiter is in-memory only | Add abuse controls appropriate to public use; instance restarts and scale-out reset/split the lookup allowance |
+| Before public exposure | Uploads and refunds lack rate limits. Lookup and exchange limits are in memory | Add abuse controls appropriate to public use; instance restarts and scale-out reset/split the lookup allowance |
 | Before production | Next.js is pinned to 14.2.35, on an unsupported major | Upgrade to a supported release and rerun connected and deployment tests |
 | Before production | Build warning: current Supabase SDK uses a Node API in Edge middleware | Verify real-session login/refresh on Vercel; resolve middleware/dependency compatibility during the upgrade |
 | Before promising 10 MB uploads | App accepts 10 MB, but its upload passes through a Vercel function with a 4.5 MB payload limit | Enforce a smaller compressed upload size or implement signed direct-to-storage uploads; multipart overhead also counts |
-| Before courier retries | Courier reference is fixed per ticket, while the database has a unique index on that reference | After cancellation, a retry may book externally then fail to save locally. Add retry-safe references/idempotency and reconciliation |
-| Before unattended courier use | SP booking happens before local shipment insertion; missing-SKU lines are filtered out | Verify every item has a mapped SKU and reconcile external success/local failure; prevent partial bookings |
+| Before courier retries | Outbound replacement reference is fixed per ticket, while the database has a unique index on that reference | After cancellation, a retry may book externally then fail to save locally. Add retry-safe references/idempotency and reconciliation |
+| Courier reconciliation | An incomplete pickup link has an empty `sp_order_id`. Outbound shipments still filter missing SKUs | Check the provider by custom number and reconcile before manual retry. Verify replacement SKUs before sending |
 | Business behavior | Refund age is not enforced; bank accounts only checked for 18 digits | Decide and implement the intended validation |
 | Business behavior | Confirmation promises email without an email sender; terms/privacy links are `#` placeholders | Implement the promised features or correct the copy and replace the links |
 | Data reliability | Photo-row insert failure is logged but does not fail ticket creation; abandoned uploads have no scheduled cleanup | Verify photos after submission and add monitoring/cleanup appropriate to usage |

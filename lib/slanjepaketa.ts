@@ -102,6 +102,8 @@ export async function createPickup(params: {
 }): Promise<SpOrder> {
   return spFetch<SpOrder>("/product-orders", {
     method: "POST",
+    // Leave time to persist the outcome and return the ticket number on a slow connection.
+    signal: AbortSignal.timeout(15_000),
     body: JSON.stringify({
       package_type: "PICK_UP_PACKAGE",
       custom_number: params.customNumber,

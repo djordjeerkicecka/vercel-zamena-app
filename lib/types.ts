@@ -126,6 +126,7 @@ export interface SubmitTicketPayload {
   type: RequestType;
   orderId: string;
   orderNumber: string;
+  orderPhone?: string;
   customerName: string;
   email: string;
   phone: string;

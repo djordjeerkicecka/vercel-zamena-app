@@ -16,7 +16,7 @@ interface TicketListRow {
   type: "ZAMENA" | "REFUNDACIJA";
   status: TicketStatus;
   ticket_items: { price: number; quantity: number }[];
-  ticket_shipments?: { kind: string; status: string }[];
+  ticket_shipments?: { kind: string; status: string; sp_order_id: string }[];
 }
 
 export default async function TicketsListPage({
@@ -45,7 +45,7 @@ export default async function TicketsListPage({
     let query = supabase
       .from("tickets")
       .select(
-        "id, ticket_number, created_at, customer_name, order_number, type, status, ticket_items(price, quantity), ticket_shipments(kind, status)"
+        "id, ticket_number, created_at, customer_name, order_number, type, status, ticket_items(price, quantity), ticket_shipments(kind, status, sp_order_id)"
       );
 
     if (searchParams.status) {

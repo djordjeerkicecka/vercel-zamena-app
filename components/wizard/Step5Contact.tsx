@@ -144,7 +144,7 @@ export function Step5Contact({
     }
     if (type === "ZAMENA") {
       if (!shippingAddress.address1.trim() || !shippingAddress.city.trim() || !shippingAddress.zip.trim()) {
-        setError("Popunite adresu za slanje zamenskog artikla.");
+        setError("Popunite adresu za preuzimanje i dostavu.");
         return;
       }
     }
@@ -211,7 +211,7 @@ export function Step5Contact({
 
         {type === "ZAMENA" && (
           <div className="space-y-4 rounded-xl border border-gray-200 p-4">
-            <p className="text-sm font-semibold text-gray-800">Adresa za slanje zamenskog artikla</p>
+            <p className="text-sm font-semibold text-gray-800">Adresa za preuzimanje i dostavu</p>
             <div>
               <label className="form-label">Adresa</label>
               <input

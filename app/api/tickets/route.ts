@@ -4,6 +4,8 @@ import { normalizePhone } from "@/lib/phone";
 import { isValidSerbianBankAccount } from "@/lib/bankAccount";
 import { MAX_IMAGES, MIN_IMAGES } from "@/lib/constants";
 import { isDemoMode, getMockTicketNumber } from "@/lib/demo";
+import { prepareExchange, verifyExchange } from "@/lib/exchangeSubmission";
+import { recordPickupNote, scheduleTicketPickup } from "@/lib/ticketPickup";
 import type { SizeDirection, SubmitTicketPayload } from "@/lib/types";
 
 const REASON_CODES = [
@@ -26,15 +28,15 @@ function computeSizeDirection(
 }
 
 function validatePayload(payload: SubmitTicketPayload): string | null {
-  if (payload.type !== "ZAMENA" && payload.type !== "REFUNDACIJA") {
+  if (!payload || (payload.type !== "ZAMENA" && payload.type !== "REFUNDACIJA")) {
     return "Nepoznat tip zahteva.";
   }
-  if (!payload.orderId || !payload.orderNumber) return "Nedostaje porudžbina.";
-  if (!payload.customerName?.trim()) return "Nedostaje ime i prezime.";
-  if (!payload.email?.trim()) return "Nedostaje email adresa.";
-  if (!normalizePhone(payload.phone || "")) return "Neispravan broj telefona.";
+  if (!payload.orderId || typeof payload.orderNumber !== "string" || !payload.orderNumber) return "Nedostaje porudžbina.";
+  if (typeof payload.customerName !== "string" || !payload.customerName.trim()) return "Nedostaje ime i prezime.";
+  if (typeof payload.email !== "string" || !payload.email.trim()) return "Nedostaje email adresa.";
+  if (typeof payload.phone !== "string" || !normalizePhone(payload.phone)) return "Neispravan broj telefona.";
 
-  if (!payload.items || payload.items.length === 0) {
+  if (!Array.isArray(payload.items) || payload.items.length === 0 || payload.items.some(i => !i)) {
     return "Izaberite bar jedan artikal.";
   }
 
@@ -53,8 +55,11 @@ function validatePayload(payload: SubmitTicketPayload): string | null {
     }
   }
 
-  if (payload.type === "ZAMENA" && !payload.shippingAddress) {
-    return "Nedostaje adresa za slanje zamenskog artikla.";
+  if (payload.type === "ZAMENA") {
+    const address = payload.shippingAddress;
+    if (!address || [address.address1, address.city, address.zip].some(v => typeof v !== "string" || !v.trim())) {
+      return "Unesite adresu, grad i poštanski broj za preuzimanje paketa.";
+    }
   }
 
   if (payload.type === "REFUNDACIJA") {
@@ -68,7 +73,8 @@ function validatePayload(payload: SubmitTicketPayload): string | null {
     }
   }
 
-  if (payload.imagePaths.length < MIN_IMAGES || payload.imagePaths.length > MAX_IMAGES) {
+  if (!Array.isArray(payload.imagePaths) || payload.imagePaths.length < MIN_IMAGES ||
+      payload.imagePaths.length > MAX_IMAGES || payload.imagePaths.some(path => typeof path !== "string" || !path.trim())) {
     return `Potrebno je priložiti od ${MIN_IMAGES} do ${MAX_IMAGES} slike.`;
   }
 
@@ -94,6 +100,25 @@ export async function POST(request: NextRequest) {
   }
 
   const supabase = createSupabaseServiceRoleClient();
+  const isExchange = payload.type === "ZAMENA";
+  let exchangeItemIds: Map<string, string> | undefined;
+  if (isExchange) {
+    try {
+      const verification = await verifyExchange(payload, request.headers);
+      if (!verification.order) {
+        return NextResponse.json({ error: verification.error }, { status: verification.status });
+      }
+      payload.orderNumber = verification.order.orderNumber;
+      payload.shippingAddress!.country = verification.order.shippingAddress?.country || "Srbija";
+      const result = await prepareExchange(supabase, payload);
+      if (result.existing) return NextResponse.json(result.existing);
+      if (result.error) return NextResponse.json({ error: result.error }, { status: 409 });
+      exchangeItemIds = result.itemIds;
+    } catch (error) {
+      console.error("Exchange verification failed", error);
+      return NextResponse.json({ error: "Provera porudžbine nije uspela. Pokušajte ponovo." }, { status: 502 });
+    }
+  }
 
   const { data: ticket, error: ticketError } = await supabase
     .from("tickets")
@@ -125,13 +150,12 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const isExchange = payload.type === "ZAMENA";
-
   const itemRows = payload.items.map((item) => {
     // size_direction is only meaningful for a same-model size swap. Skip it for refunds and
     // for exchanges to a different product (comparing sizes across models is not analytics-useful).
     const sameProductSwap = isExchange && item.exchangeProductId === item.productId;
     return {
+      ...(isExchange ? { id: exchangeItemIds?.get(item.lineItemId) } : {}),
       ticket_id: ticket.id,
       shopify_line_item_id: item.lineItemId,
       product_title: item.productTitle,
@@ -156,8 +180,11 @@ export async function POST(request: NextRequest) {
   const { error: itemsError } = await supabase.from("ticket_items").insert(itemRows);
 
   if (itemsError) {
-    console.error("Ticket items insert failed", itemsError);
     await supabase.from("tickets").delete().eq("id", ticket.id);
+    if (isExchange && itemsError.code === "23505") {
+      return NextResponse.json({ error: "Zahtev za ovaj artikal se već obrađuje." }, { status: 409 });
+    }
+    console.error("Ticket items insert failed", itemsError);
     return NextResponse.json(
       { error: "Greška prilikom čuvanja artikala. Pokušajte ponovo." },
       { status: 500 }
@@ -174,5 +201,28 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  return NextResponse.json({ ticketNumber: ticket.ticket_number }, { status: 201 });
+  if (!isExchange) {
+    return NextResponse.json({ ticketNumber: ticket.ticket_number }, { status: 201 });
+  }
+
+  // The ticket is durable. Do not ask the customer to resubmit on a courier failure.
+  let pickupScheduled = false;
+  try {
+    const result = await scheduleTicketPickup(supabase, ticket.id);
+    if (result.error) {
+      await recordPickupNote(supabase, ticket.id, `Automatsko preuzimanje nije potvrđeno. ${result.error}`);
+    } else {
+      pickupScheduled = true;
+      const { error } = await supabase.from("tickets")
+        .update({ status: "odobreno" }).eq("id", ticket.id).eq("status", "novo");
+      if (error) {
+        console.error("Ticket approval failed", ticket.id, error.code);
+        await recordPickupNote(supabase, ticket.id, "Preuzimanje je zakazano. Proverite status odobrenja tiketa.");
+      }
+    }
+  } catch (error) {
+    console.error("Automatic pickup failed", ticket.id, error);
+    await recordPickupNote(supabase, ticket.id, "Proverite nalog u SlanjePaketa pre ručnog zakazivanja preuzimanja.");
+  }
+  return NextResponse.json({ ticketNumber: ticket.ticket_number, pickupScheduled }, { status: 201 });
 }

@@ -1,24 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const { createRequire } = require('node:module');
-const ts = require('typescript');
-const root = path.resolve(__dirname, '..');
-
-// Exercise actual TS modules in memory with isolated Shopify and database dependencies.
-function load(relativePath, mocks = {}) {
-  const filename = path.join(root, relativePath);
-  const module = { exports: {} };
-  const requireFile = createRequire(filename);
-  const source = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
-  }).outputText;
-  new Function('require', 'module', 'exports', source)(
-    (request) => Object.hasOwn(mocks, request) ? mocks[request] : requireFile(request), module, module.exports,
-  );
-  return module.exports;
-}
+const load = require('./helpers/load.cjs');
 const phone = load('lib/phone.ts');
 const { NextRequest, NextResponse } = require('next/server');
 const next = { NextRequest, NextResponse };
@@ -115,6 +97,11 @@ test('ticket submission accepts Bosnian and Serbian phones and preserves the sup
   const inserts = [];
   const route = load('app/api/tickets/route.ts', {
     'next/server': next, '@/lib/phone': phone,
+    '@/lib/exchangeSubmission': {
+      verifyExchange: async payload => ({ order: { orderNumber: payload.orderNumber } }),
+      prepareExchange: async () => ({ itemIds: new Map() }),
+    },
+    '@/lib/ticketPickup': { scheduleTicketPickup: async () => ({ error: 'offline' }), recordPickupNote: async () => {} },
     '@/lib/bankAccount': load('lib/bankAccount.ts'), '@/lib/constants': load('lib/constants.ts'),
     '@/lib/demo': { isDemoMode: () => false },
     '@/lib/supabase/server': { createSupabaseServiceRoleClient: () => ({ from: (table) => ({
@@ -126,7 +113,7 @@ test('ticket submission accepts Bosnian and Serbian phones and preserves the sup
     }) }) },
   });
   const payload = { type: 'ZAMENA', orderId: 'test-order', orderNumber: '1234', customerName: 'Test', email: 'test@example.com',
-    shippingAddress: { address1: 'Test 1' }, items: [{ exchangeVariantId: 'test-variant' }], imagePaths: ['test/receipt.jpg', 'test/product.jpg'] };
+    shippingAddress: { address1: 'Test 1', city: 'Test', zip: '71000' }, items: [{ exchangeVariantId: 'test-variant' }], imagePaths: ['test/receipt.jpg', 'test/product.jpg'] };
   for (const input of [bosnian, '00387601234567', '+38761234567', '0641234567']) {
     inserts.length = 0;
     const result = await route.POST(request({ ...payload, phone: input }));

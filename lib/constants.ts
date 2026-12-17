@@ -65,7 +65,6 @@ export const WIZARD_STEPS_DEFAULT = WIZARD_STEPS.ZAMENA;
 // the copy can be tweaked in one place. Applies to ZAMENA (courier pickup + return, customer
 // bears shipping, price difference on delivery).
 export const EXCHANGE_LOGISTICS_NOTES = [
-  "Nakon što popunite formu i ukoliko zahtev ispunjava uslove, zakazujemo kurira da preuzme paket od vas.",
   "Kada artikal stigne u naš magacin, šaljemo vam zamenski artikal.",
   "Ako je zamenski artikal skuplji, razliku u ceni doplaćujete prilikom dostave (pouzećem).",
   "Troškove slanja u slučaju zamene snosi kupac — visinu troška određuje kurirska služba.",
