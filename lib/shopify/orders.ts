@@ -4,30 +4,25 @@ import { SIZE_OPTION_PATTERN, parseSizeValue } from "./sizeUtils";
 import type { OrderLineItemDTO, OrderLookupResultDTO } from "../types";
 
 const ORDER_LOOKUP_QUERY = /* GraphQL */ `
-  query FindOrder($query: String!) {
+  query FindOrder($query: String!, $after: String) {
     orders(first: 1, query: $query) {
       edges {
         node {
           id
           name
           phone
-          email
           shippingAddress {
-            firstName
-            lastName
             phone
-            address1
-            address2
-            city
-            zip
             country
           }
-          lineItems(first: 50) {
+          lineItems(first: 50, after: $after) {
+            pageInfo { hasNextPage endCursor }
             edges {
               node {
                 id
                 title
                 quantity
+                image { url(transform: { maxWidth: 160, maxHeight: 160 }) }
                 sku
                 originalUnitPriceSet {
                   shopMoney {
@@ -41,13 +36,10 @@ const ORDER_LOOKUP_QUERY = /* GraphQL */ `
                     name
                     value
                   }
-                  image {
-                    url
-                  }
                   product {
                     id
-                    featuredImage {
-                      url
+                    featuredMedia {
+                      preview { image { url(transform: { maxWidth: 160, maxHeight: 160 }) } }
                     }
                   }
                 }
@@ -67,31 +59,28 @@ interface OrderLookupQueryResult {
         id: string;
         name: string;
         phone: string | null;
-        email: string | null;
         shippingAddress: {
-          firstName: string | null;
-          lastName: string | null;
           phone: string | null;
-          address1: string | null;
-          address2: string | null;
-          city: string | null;
-          zip: string | null;
           country: string | null;
         } | null;
         lineItems: {
+          pageInfo: { hasNextPage: boolean; endCursor: string | null };
           edges: {
             node: {
               id: string;
               title: string;
               quantity: number;
+              image: { url: string } | null;
               sku: string | null;
               originalUnitPriceSet: { shopMoney: { amount: string } };
               variant: {
                 id: string;
                 title: string | null;
                 selectedOptions: { name: string; value: string }[];
-                image: { url: string } | null;
-                product: { id: string; featuredImage: { url: string } | null };
+                product: {
+                  id: string;
+                  featuredMedia: { preview: { image: { url: string } | null } | null } | null;
+                };
               } | null;
             };
           }[];
@@ -101,8 +90,8 @@ interface OrderLookupQueryResult {
   };
 }
 
-function phoneMatchesOrder(
-  order: OrderLookupQueryResult["orders"]["edges"][number]["node"],
+export function phoneMatchesOrder(
+  order: { phone: string | null; shippingAddress: { phone: string | null } | null },
   targetPhone: string
 ): boolean {
   // Phone verification uses only order-level fields (order.phone + shipping address). We avoid the
@@ -122,7 +111,7 @@ function phoneMatchesOrder(
 export async function findOrderByNumberAndPhone(
   orderNumber: string,
   phoneRaw: string
-): Promise<OrderLookupResultDTO | null> {
+): Promise<(OrderLookupResultDTO & { shippingAddress: { country: string | null } | null }) | null> {
   const targetPhone = normalizePhone(phoneRaw);
   if (!targetPhone) return null;
 
@@ -136,9 +125,17 @@ export async function findOrderByNumberAndPhone(
   if (!order || order.name !== searchTerm) return null;
   if (!phoneMatchesOrder(order, targetPhone)) return null;
 
-  const customerName =
-    [order.shippingAddress?.firstName, order.shippingAddress?.lastName].filter(Boolean).join(" ") ||
-    "";
+  let page = order.lineItems.pageInfo;
+  while (page?.hasNextPage) {
+    if (!page.endCursor) throw new Error("Missing line item cursor");
+    const more = await shopifyGraphQL<OrderLookupQueryResult>(ORDER_LOOKUP_QUERY, {
+      query: `name:${searchTerm}`, after: page.endCursor,
+    });
+    const next = more.orders.edges[0]?.node;
+    if (!next || next.id !== order.id || !phoneMatchesOrder(next, targetPhone)) return null;
+    order.lineItems.edges.push(...next.lineItems.edges);
+    page = next.lineItems.pageInfo;
+  }
 
   const lineItems: OrderLineItemDTO[] = order.lineItems.edges
     .filter((e) => e.node.variant !== null)
@@ -153,7 +150,7 @@ export async function findOrderByNumberAndPhone(
         sku: e.node.sku,
         quantity: e.node.quantity,
         price: e.node.originalUnitPriceSet.shopMoney.amount,
-        imageUrl: e.node.variant!.image?.url ?? e.node.variant!.product.featuredImage?.url ?? null,
+        imageUrl: e.node.image?.url ?? e.node.variant!.product.featuredMedia?.preview?.image?.url ?? null,
         originalSize: sizeOption ? parseSizeValue(sizeOption.value) : null,
       };
     });
@@ -161,18 +158,7 @@ export async function findOrderByNumberAndPhone(
   return {
     orderId: order.id,
     orderNumber: order.name.replace(/^#/, ""),
-    customerName,
-    email: order.email ?? "",
-    phone: order.phone ?? order.shippingAddress?.phone ?? phoneRaw,
-    shippingAddress: order.shippingAddress
-      ? {
-          address1: order.shippingAddress.address1 ?? "",
-          address2: order.shippingAddress.address2,
-          city: order.shippingAddress.city ?? "",
-          zip: order.shippingAddress.zip ?? "",
-          country: order.shippingAddress.country ?? "Srbija",
-        }
-      : null,
+    shippingAddress: order.shippingAddress ? { country: order.shippingAddress.country } : null,
     lineItems,
   };
 }
