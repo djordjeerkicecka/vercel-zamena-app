@@ -15,6 +15,10 @@ function getClientIp(request: NextRequest): string {
   return request.headers.get("x-real-ip") || "unknown";
 }
 
+function reply(body: unknown, status = 200) {
+  return NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
+}
+
 export async function POST(request: NextRequest) {
   sweepExpiredBuckets();
 
@@ -22,53 +26,36 @@ export async function POST(request: NextRequest) {
   const { allowed } = checkRateLimit(`order-lookup:${ip}`, MAX_ATTEMPTS, WINDOW_MS);
 
   if (!allowed) {
-    return NextResponse.json(
-      { error: "Previše pokušaja. Pokušajte ponovo za nekoliko minuta." },
-      { status: 429 }
-    );
+    return reply({ error: "Previše pokušaja. Pokušajte ponovo za nekoliko minuta." }, 429);
   }
 
   let body: { orderNumber?: string; phone?: string };
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ error: "Neispravan zahtev." }, { status: 400 });
+    return reply({ error: "Neispravan zahtev." }, 400);
   }
 
   const orderNumber = typeof body?.orderNumber === "string" && parseOrderNumber(body.orderNumber);
   const phone = typeof body?.phone === "string" && body.phone.trim();
 
   if (!orderNumber || !phone) {
-    return NextResponse.json(
-      { error: "Unesite broj porudžbine (npr. 3012 ili #3012) i broj telefona." },
-      { status: 400 }
-    );
-  }
-
-  if (isDemoMode()) {
-    return NextResponse.json({ order: { ...getMockOrder(), orderNumber } });
+    return reply({ error: "Unesite broj porudžbine (npr. 3012 ili #3012) i broj telefona." }, 400);
   }
 
   try {
-    const order = await findOrderByNumberAndPhone(orderNumber, phone);
+    const order = isDemoMode() ? getMockOrder(orderNumber) : await findOrderByNumberAndPhone(orderNumber, phone);
 
     if (!order) {
-      return NextResponse.json({ error: GENERIC_NOT_FOUND_MESSAGE }, { status: 404 });
+      return reply({ error: GENERIC_NOT_FOUND_MESSAGE }, 404);
     }
 
     if (order.lineItems.length === 0) {
-      return NextResponse.json(
-        { error: "Porudžbina ne sadrži artikle koji se mogu vratiti." },
-        { status: 404 }
-      );
+      return reply({ error: "Porudžbina ne sadrži artikle koji se mogu vratiti." }, 404);
     }
 
-    return NextResponse.json({ order });
-  } catch (error) {
-    console.error("Order lookup failed", error);
-    return NextResponse.json(
-      { error: "Došlo je do greške prilikom pretrage porudžbine. Pokušajte ponovo." },
-      { status: 500 }
-    );
+    return reply({ order: { orderId: order.orderId, orderNumber, lineItems: order.lineItems } });
+  } catch {
+    return reply({ error: "Došlo je do greške prilikom pretrage porudžbine. Pokušajte ponovo." }, 500);
   }
 }
