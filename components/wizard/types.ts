@@ -37,7 +37,6 @@ export interface ShippingAddressState {
 export interface WizardState {
   stepIndex: number;
   type: RequestType | null;
-  orderNumberInput: string;
   phoneInput: string;
   order: OrderLookupResultDTO | null;
   items: WizardItemState[];
@@ -72,7 +71,6 @@ export function createInitialWizardState(): WizardState {
   return {
     stepIndex: 0,
     type: null,
-    orderNumberInput: "",
     phoneInput: "",
     order: null,
     items: [],
