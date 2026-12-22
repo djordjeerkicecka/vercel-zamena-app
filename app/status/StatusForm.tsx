@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { parseOrderNumber } from "@/lib/orderNumber";
+import { OrderFinder } from "@/components/OrderFinder";
 
 const eventDate = new Intl.DateTimeFormat("sr-Latn-RS", {
   timeZone: "Europe/Belgrade", day: "2-digit", month: "2-digit", year: "numeric",
@@ -16,64 +16,25 @@ interface Shipment {
 }
 
 export function StatusForm() {
-  const [input, setInput] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [result, setResult] = useState<Shipment | null>(null);
+  const [result, setResult] = useState<(Shipment & { orderNumber: string }) | null>(null);
 
-  async function checkStatus(event: React.FormEvent) {
-    event.preventDefault();
-    setResult(null);
-    setError("");
-    const number = parseOrderNumber(input);
-    if (!number) {
-      setError("Unesite broj porudžbine, na primer 3012 ili #3012.");
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const response = await fetch(`/api/status/${number}`, { cache: "no-store" });
-      if (response.status === 404) {
-        setError("Porudžbina nije pronađena. Proverite broj u potvrdi porudžbine.");
-      } else if (response.status === 429) {
-        setError("Previše pokušaja. Sačekajte minut i pokušajte ponovo.");
-      } else if (response.ok) {
-        setResult(await response.json());
-      } else {
-        setError("Status trenutno nije dostupan. Pokušajte ponovo kasnije.");
-      }
-    } catch {
-      setError("Provera nije uspela. Proverite internet vezu i pokušajte ponovo.");
-    } finally {
-      setLoading(false);
-    }
+  async function checkStatus(orderNumber: string) {
+    const response = await fetch(`/api/status/${orderNumber}`, { cache: "no-store" });
+    if (response.status === 404) return "Porudžbina nije pronađena. Proverite broj u potvrdi porudžbine.";
+    if (response.status === 429) return "Previše pokušaja. Sačekajte minut i pokušajte ponovo.";
+    if (!response.ok) return "Status trenutno nije dostupan. Pokušajte ponovo kasnije.";
+    setResult({ ...await response.json(), orderNumber });
   }
 
   return (
-    <form onSubmit={checkStatus} className="mt-6">
-      <label className="form-label" htmlFor="orderNumber">Broj porudžbine</label>
-      <input
-        id="orderNumber"
-        className="form-input"
-        inputMode="numeric"
-        placeholder="npr. 3012 ili #3012"
-        value={input}
-        disabled={loading}
-        onChange={event => {
-          setInput(event.target.value);
-          setError("");
-          setResult(null);
-        }}
-      />
-      {error && <p role="alert" className="form-error">{error}</p>}
-      <button className="btn-primary mt-4 w-full" type="submit" disabled={loading}>
-        {loading ? "Provera…" : "Proveri status"}
-      </button>
+    <>
+      <div hidden={!!result}>
+        <OrderFinder purpose="status" onSelect={checkStatus} />
+      </div>
       <div aria-live="polite">
         {result && (
           <div className="mt-6 border-t border-gray-200 pt-5">
-            <p className="text-sm text-gray-500">Porudžbina #{parseOrderNumber(input)}</p>
+            <p className="text-sm text-gray-500">Porudžbina #{result.orderNumber}</p>
             <p className="mt-1 font-semibold">{result.statusLabel}</p>
             {result.contact ? (
               <p className="mt-2 text-sm">
@@ -98,9 +59,12 @@ export function StatusForm() {
                 </ol>
               </section>
             )}
+            <button type="button" className="btn-secondary mt-5 w-full" onClick={() => setResult(null)}>
+              Nazad na pretragu
+            </button>
           </div>
         )}
       </div>
-    </form>
+    </>
   );
 }
