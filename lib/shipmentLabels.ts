@@ -30,3 +30,18 @@ export function shipmentLabel(status: string, pending = false) {
     ? "Pošiljka je u pripremi."
     : "Detalji o isporuci još nisu dostupni.");
 }
+
+// Free-form carrier notes can include the recipient's name, phone and address.
+// Keep the timestamp and show only known status codes or approved descriptions.
+export function publicShipmentEvent(note: string, status?: string) {
+  for (const value of [status, note]) {
+    if (!value) continue;
+    const code = value.toUpperCase();
+    if (Object.hasOwn(labels, code)) return labels[code];
+    const description = Object.values(labels).find(label =>
+      label.slice(0, -1).toUpperCase() === code.replace(/\.$/, "")
+    );
+    if (description) return description;
+  }
+  return "Ažuriran je status pošiljke.";
+}
