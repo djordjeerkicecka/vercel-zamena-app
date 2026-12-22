@@ -19,11 +19,13 @@ const sample = {
   code: "SPF1234567890", status: "DELIVERED", type: "X_EXPRESS", packages: 1, weight: 0.46,
   receiver: { name: "Primer Kupac", address: "Tajno", city: "Beograd", note: "Tajno" },
   notes: [
-    { date: "2026-04-01", note: "Prvi" }, { date: null, note: "Kasnije" },
-    { date: "2026-04-03", note: "Treći", _id: "Tajno" }, { date: "2026-04-02", note: "Drugi" },
-    { date: "2026-04-04", note: "Četvrti" },
+    { date: "2026-04-01", note: "PROCESSING" }, { date: null, note: "Primer Kupac, Tajno, 064 1234567" },
+    { date: "2026-04-03", note: "Pošiljka je na putu.", _id: "Tajno" }, { date: "2026-04-02", note: "SENT" },
+    { date: "2026-04-04", status: "DELIVERED", note: "Tajno" },
   ],
 };
+const publicEvents = ["Pošiljka je isporučena.", "Pošiljka je na putu.", "Pošiljka je poslata.",
+  "Pošiljka je u pripremi.", "Ažuriran je status pošiljke."];
 
 const unfulfilled = { name: "#3012", cancelledAt: null, displayFulfillmentStatus: "UNFULFILLED", fulfillments: [] };
 const fulfilled = {
@@ -54,6 +56,7 @@ function setup(t, { ticket = null, response = sample, order = null } = {}) {
   });
   const shopifyGraphQL = t.mock.fn(async () => ({ orders: { nodes: order ? [order] : [] } }));
   const service = load("lib/shipmentStatus.ts", {
+    "@/lib/shipmentLabels": load("lib/shipmentLabels.ts", {}),
     "@/lib/orderNumber": load("lib/orderNumber.ts", {}),
     "@/lib/shopify/orderShipment": load("lib/shopify/orderShipment.ts", {
       "./client": { shopifyGraphQL },
@@ -100,7 +103,7 @@ test("the active Shopify fulfillment resolves a private SPF code without returni
   const response = await lookup("#3012");
   assert.equal(response.status, 200);
   const { history, ...summary } = await response.json();
-  assert.deepEqual(history.map(item => item.note), ["Četvrti", "Treći", "Drugi", "Prvi", "Kasnije"]);
+  assert.deepEqual(history.map(item => item.note), publicEvents);
   assert.equal(history[0].date, "2026-04-04T00:00:00.000Z");
   assert.equal(history[4].date, null);
   assert.doesNotMatch(JSON.stringify(history), /Tajno|_id|SPF/);
@@ -158,7 +161,7 @@ test("SPF and other tracking codes are invalid public inputs", async t => {
   assert.equal(shopifyGraphQL.mock.callCount(), 0);
 });
 
-test("replacement returns only masked details and all events, newest first, pending last", async t => {
+test("replacement omits recipient and tracking details and all events, newest first, pending last", async t => {
   const { lookup, shopifyGraphQL } = setup(t, { ticket: { ticket_shipments: [
     { kind: "ZAMENA", tracking_code: " spf1234567890 " },
   ] } });
@@ -166,9 +169,9 @@ test("replacement returns only masked details and all events, newest first, pend
   assert.equal(response.status, 200);
   assert.match(response.headers.get("cache-control"), /no-store/);
   const result = await response.json();
-  assert.deepEqual(result.history.map(row => row.note), ["Četvrti", "Treći", "Drugi", "Prvi", "Kasnije"]);
+  assert.deepEqual(result.history.map(row => row.note), publicEvents);
   assert.equal(result.history.at(-1).date, null);
-  assert.doesNotMatch(JSON.stringify(result), /Tajno|Primer|Kupac/);
+  assert.doesNotMatch(JSON.stringify(result), /Tajno|Primer|Kupac|Beograd|SPF|receiver|city/);
   assert.equal(result.contact.tel, "+381114434444");
   assert.equal(shopifyGraphQL.mock.callCount(), 0);
 });
@@ -178,7 +181,9 @@ test("Shopify order resolves only the outbound replacement even if webhook has n
     { kind: "PREUZIMANJE", tracking_code: "OTHER123" },
     { kind: "ZAMENA", sp_order_id: "send" },
   ] } });
-  assert.equal((await (await lookup("#3014")).json()).code, sample.code);
+  const result = await (await lookup("#3014")).json();
+  assert.equal(result.status, "DELIVERED");
+  assert.equal(result.code, undefined);
   assert.ok(calls.some(([, key, val]) => key === "type" && val === "ZAMENA"));
   assert.ok(calls.some(([, key, val]) => key === "order_number" && val[0] === "3014"));
 });

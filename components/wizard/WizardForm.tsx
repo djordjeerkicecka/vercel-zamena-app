@@ -37,7 +37,7 @@ export function WizardForm() {
     setState((s) => ({ ...s, type }));
   }
 
-  function handleOrderFound(order: OrderLookupResultDTO) {
+  function handleOrderFound(order: OrderLookupResultDTO, phone: string) {
     const items: WizardItemState[] = order.lineItems.map((li) => ({
       lineItemId: li.lineItemId,
       productId: li.productId,
@@ -61,23 +61,15 @@ export function WizardForm() {
       exchangeSize: null,
     }));
 
+    setSubmitError(null);
     setState((s) => ({
-      ...s,
+      ...createInitialWizardState(),
+      type: s.type,
       order,
       items,
-      customerName: order.customerName || s.customerName,
-      email: order.email || s.email,
-      contactPhone: order.phone || s.phoneInput,
-      shippingAddress: order.shippingAddress
-        ? {
-            address1: order.shippingAddress.address1,
-            address2: order.shippingAddress.address2 ?? "",
-            city: order.shippingAddress.city,
-            zip: order.shippingAddress.zip,
-            country: order.shippingAddress.country,
-          }
-        : s.shippingAddress,
-      stepIndex: 2, // -> items / itemsExchange
+      phoneInput: phone,
+      contactPhone: phone,
+      stepIndex: 2,
     }));
   }
 
@@ -185,15 +177,10 @@ export function WizardForm() {
         <Step1Type type={state.type} onChange={handleTypeChange} onNext={goNext} />
       )}
 
-      {currentKey === "order" && (
-        <Step2Order
-          orderNumberInput={state.orderNumberInput}
-          phoneInput={state.phoneInput}
-          onOrderNumberChange={(v) => setState((s) => ({ ...s, orderNumberInput: v }))}
-          onPhoneChange={(v) => setState((s) => ({ ...s, phoneInput: v }))}
-          onFound={handleOrderFound}
-          onBack={goBack}
-        />
+      {state.stepIndex >= 1 && (
+        <div hidden={currentKey !== "order"}>
+          <Step2Order onFound={handleOrderFound} onBack={goBack} />
+        </div>
       )}
 
       {currentKey === "items" && (

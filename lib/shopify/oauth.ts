@@ -5,7 +5,10 @@ import { getConfiguredShops, type ShopConfig } from "./shops";
 
 export const OAUTH_CALLBACK_PATH = "/api/shopify/auth/callback";
 export const OAUTH_BINDING_COOKIE = "zamena_shopify_connection";
-export const SHOPIFY_SCOPES = ["read_orders", "read_products", "write_app_proxy"];
+export const SHOPIFY_SCOPES = [
+  "read_orders", "read_products", "write_app_proxy",
+  ...(process.env.SHOPIFY_READ_ALL_ORDERS === "true" ? ["read_all_orders"] : []),
+];
 
 export function getShopifyAppUrl(): URL {
   const url = new URL(process.env.SHOPIFY_APP_URL || "");

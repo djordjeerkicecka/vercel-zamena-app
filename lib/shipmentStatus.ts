@@ -1,6 +1,7 @@
 import { getOrder } from "@/lib/slanjepaketa";
 import { findOrderShipment } from "@/lib/shopify/orderShipment";
 import { parseOrderNumber } from "@/lib/orderNumber";
+import { publicShipmentEvent } from "@/lib/shipmentLabels";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
 
 const publicBase = "https://softver.slanjepaketa.rs/api/v1";
@@ -35,13 +36,6 @@ function measure(value: unknown) {
   return Number.isFinite(number) && number > 0 ? number : null;
 }
 
-function maskName(value: string) {
-  const name = Array.from(value);
-  if (!name.length) return null;
-  const visible = Math.min(3, name.length - 1);
-  return name.slice(0, visible).join("") + "*".repeat(Math.max(3, name.length - visible));
-}
-
 async function track(code: string) {
   const base = process.env.SLANJEPAKETA_BASE_URL?.replace(/\/+$/, "");
   // The older sample configuration points to the marketing site, which serves HTML.
@@ -57,9 +51,9 @@ async function track(code: string) {
     throw new Error("Unexpected tracking response");
   }
 
-  const history = data.notes.flatMap((entry: { note?: string; date?: string } | null) => {
-    const note = text(entry?.note);
-    if (!note) return [];
+  const history = data.notes.flatMap((entry: { note?: string; status?: string; date?: string } | null) => {
+    if (!text(entry?.note) && !text(entry?.status)) return [];
+    const note = publicShipmentEvent(text(entry?.note), text(entry?.status));
     const time = Date.parse(text(entry?.date));
     return [{ note, date: time >= Date.UTC(2000, 0, 1) ? new Date(time).toISOString() : null }];
   });
@@ -69,11 +63,10 @@ async function track(code: string) {
 
   const type = text(data.type).toUpperCase();
   return {
-    code, status: text(data.status), history,
+    status: text(data.status), history,
     courier: type.replace(/_/g, " "),
     contact: courierContact(type, text(data.customer_country) || text(data.country)),
     packages: measure(data.packages), weight: measure(data.weight),
-    receiver: maskName(text(data.receiver?.name)), city: text(data.receiver?.city),
   };
 }
 
@@ -94,6 +87,9 @@ async function originalShipmentStatus(orderNumber: string) {
 
 export async function shipmentStatus(reference: NonNullable<ReturnType<typeof parseReference>>) {
   const { kind, value } = reference;
+  if (process.env.DEMO_MODE === "true") {
+    return { status: value === "1001" ? "IN_TRANSIT" : "DELIVERED", history: [] };
+  }
   const query = createSupabaseServiceRoleClient()
     .from("tickets")
     .select("status, exchange_tracking_number, ticket_shipments(kind, sp_order_id, tracking_code, status, created_at)")

@@ -4,6 +4,7 @@
 
 import type {
   OrderLookupResultDTO,
+  OrderPreviewDTO,
   ProductListItemDTO,
   ProductVariantsResultDTO,
   TicketStatus,
@@ -33,20 +34,10 @@ export function getMockProductList(): ProductListItemDTO[] {
 
 /** A fake order with two line items: one shoe (has sizes + colors) and one massager
  * (no sizes, single variant) — so both Step 4a UI branches are visible. */
-export function getMockOrder(): OrderLookupResultDTO {
+export function getMockOrder(orderNumber = "1001"): OrderLookupResultDTO {
   return {
-    orderId: "gid://shopify/Order/DEMO-1001",
-    orderNumber: "1001",
-    customerName: "Marko Marković",
-    email: "marko.markovic@primer.rs",
-    phone: "+381641234567",
-    shippingAddress: {
-      address1: "Bulevar oslobođenja 12",
-      address2: "stan 4",
-      city: "Novi Sad",
-      zip: "21000",
-      country: "Srbija",
-    },
+    orderId: `gid://shopify/Order/DEMO-${orderNumber}`,
+    orderNumber,
     lineItems: [
       {
         lineItemId: "gid://shopify/LineItem/DEMO-1",
@@ -57,7 +48,7 @@ export function getMockOrder(): OrderLookupResultDTO {
         sku: "APEXBLACKP41",
         quantity: 1,
         price: "6990.00",
-        imageUrl: null,
+        imageUrl: "/demo/shoe.svg",
         originalSize: 41,
       },
       {
@@ -69,11 +60,20 @@ export function getMockOrder(): OrderLookupResultDTO {
         sku: "RELAXMSG",
         quantity: 1,
         price: "3490.00",
-        imageUrl: null,
+        imageUrl: "/demo/massager.svg",
         originalSize: null,
       },
-    ],
+    ].filter((_, i) => orderNumber === "983" ? i === 1 : orderNumber === "921" ? i === 0 : true),
   };
+}
+
+export function getMockOrderHistory(): OrderPreviewDTO[] {
+  return ["1001", "983", "921"].map((orderNumber, index) => ({
+    orderNumber,
+    createdAt: new Date(Date.now() - [2, 9, 21][index] * 86400000).toISOString(),
+    items: getMockOrder(orderNumber).lineItems.map(({ title, variantTitle, quantity, imageUrl }) =>
+      ({ title, variantTitle, quantity, imageUrl })),
+  }));
 }
 
 export function getMockVariants(productId: string): ProductVariantsResultDTO {

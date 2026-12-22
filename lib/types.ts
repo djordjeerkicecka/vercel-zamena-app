@@ -57,19 +57,16 @@ export interface OrderLineItemDTO {
   originalSize: number | null;
 }
 
+export interface OrderPreviewDTO {
+  orderNumber: string;
+  createdAt: string;
+  items: Pick<OrderLineItemDTO, "title" | "variantTitle" | "quantity" | "imageUrl">[];
+}
+
+// Public order data must never contain saved contact or address information.
 export interface OrderLookupResultDTO {
   orderId: string;
   orderNumber: string;
-  customerName: string;
-  email: string;
-  phone: string;
-  shippingAddress: {
-    address1: string;
-    address2: string | null;
-    city: string;
-    zip: string;
-    country: string;
-  } | null;
   lineItems: OrderLineItemDTO[];
 }
 

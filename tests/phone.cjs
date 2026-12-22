@@ -67,7 +67,10 @@ test('order lookup verifies a Bosnian number from either order-level phone field
     const { route, calls } = lookup(orderPhone, shippingPhone);
     const result = await route.POST(request({ orderNumber: '1234', phone: '00387601234567' }));
     assert.equal(result.status, 200);
-    assert.equal((await result.json()).order.orderNumber, '1234');
+    const { order } = await result.json();
+    assert.equal(order.orderNumber, '1234');
+    assert.deepEqual(Object.keys(order).sort(), ['lineItems', 'orderId', 'orderNumber']);
+    assert.match(result.headers.get('cache-control'), /no-store/);
     assert.deepEqual(calls, [{ query: 'name:#1234' }]);
   }
 });

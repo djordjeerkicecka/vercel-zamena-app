@@ -4,7 +4,7 @@ import { StatusForm } from "./StatusForm";
 
 export const metadata = {
   title: "TENZIA — Status pošiljke",
-  description: "Proverite status pošiljke pomoću broja porudžbine.",
+  description: "Proverite status pošiljke pomoću broja telefona ili porudžbine.",
 };
 
 export default function StatusPage() {
@@ -14,7 +14,7 @@ export default function StatusPage() {
       <div className="card">
         <h1 className="text-xl font-bold">Status pošiljke</h1>
         <p className="mt-2 text-sm leading-relaxed">
-          Unesite broj iz potvrde porudžbine. Ako ste tražili zamenu, koristite isti broj.
+          Ako ste tražili zamenu, izaberite originalnu porudžbinu da vidite status zamenske pošiljke.
         </p>
         <StatusForm />
       </div>
