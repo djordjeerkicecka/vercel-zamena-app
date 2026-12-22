@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "test:shopify-oauth": "node --test tests/shopify-oauth.cjs",
-    "test:phone": "node --test tests/phone.cjs"
+    "test:phone": "node --test tests/phone.cjs tests/order-search.cjs"
   },
   "engines": { "node": ">=22.0.0" },
   "dependencies": {

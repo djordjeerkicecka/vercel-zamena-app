@@ -2,11 +2,14 @@
 
 Aplikacija za obradu zamena i reklamacija u COD Shopify prodavnici:
 
-- **Status pošiljke** (`/status`) kupac proverava brojem Shopify porudžbine, npr. `3012` ili `#3012`.
-  Ako postoji zahtev za zamenu, prikazuje se status zamenske pošiljke. U suprotnom
-  aplikacija proverava originalnu porudžbinu u primarnoj Shopify prodavnici.
-- **Javna forma za kupce** (`/zahtev`): kupac unese broj porudžbine i telefon,
-  app povuče porudžbinu iz Shopify-ja, kupac izabere artikle za zamenu/refundaciju,
+- **Pretraga po telefonu** na `/zahtev` i `/status` prikazuje porudžbine iz primarne Shopify
+  prodavnice od najnovije, sa datumom, brojem i sličicama artikala. Nema SMS potvrde.
+  Svako ko zna broj može videti te podatke. Rezultati ne sadrže sačuvano ime, adresu ili mejl.
+  [Podešavanje i ograničenja pretrage](docs/PHONE_NUMBERS.md).
+- **Status pošiljke** (`/status`) kupac proverava izborom sa liste ili direktno brojem porudžbine,
+  npr. `3012` ili `#3012`. Ako postoji zahtev za zamenu, prikazuje se status zamenske pošiljke.
+- **Javna forma za kupce** (`/zahtev`) posle izbora sa liste ili unosa broja porudžbine i telefona
+  proverava porudžbinu u Shopify-ju. Kupac bira artikle za zamenu ili refundaciju,
   veličine, slike i kontakt. Za novu zamenu aplikacija ponovo proverava porudžbinu i artikle,
   čuva tiket i odmah šalje SlanjePaketa nalog za preuzimanje kod kupca. Kada SlanjePaketa
   prihvati nalog, tiket dobija status `odobreno`. Refundacije ostaju u ručnoj obradi.
@@ -27,6 +30,7 @@ Aktivacija koristi postojeći Supabase projekat i ne zahteva promene Shopify tem
 1. Napravi projekat na [supabase.com](https://supabase.com) (besplatan tier je dovoljan za početak).
 2. U **SQL Editor** pokreni migracije iz `supabase/migrations/` redom:
    `0001_init.sql`, `0002_paketi.sql`, `0003_admin_panel.sql`, `0004_ticket_shipments.sql`.
+   Za pretragu po telefonu primeni i [0009_order_phone_index.sql](supabase/migrations/0009_order_phone_index.sql).
 3. U **Storage** napravi bucket `ticket-images` (private).
 4. U **Authentication -> Users** dodaj naloge za support (email + lozinka).
 5. U tabeli `app_settings` postavi svoj mejl kao vlasnika:
@@ -38,6 +42,9 @@ Aktivacija koristi postojeći Supabase projekat i ne zahteva promene Shopify tem
 3. Postavi odgovarajući **Client ID** i **Client secret** u serversko okruženje.
 4. Za prodavnicu u istoj Shopify organizaciji može se koristiti `client_credentials`.
    Za saradničku prodavnicu prati [OAuth aktivaciju](docs/SHOPIFY_OAUTH.md).
+5. Na `/admin/shopify` klikni **Pripremi pretragu** da kupci ne bi čekali prvo učitavanje.
+   Shopify podrazumevano dozvoljava pristup poslednjih 60 dana. Za starije porudžbine
+   uključi `read_all_orders` prema [uputstvu](docs/PHONE_NUMBERS.md).
 
 ### 3. SlanjePaketa
 1. Traži API token od SlanjePaketa podrške.

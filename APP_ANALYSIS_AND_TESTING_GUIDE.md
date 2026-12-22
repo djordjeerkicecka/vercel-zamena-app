@@ -29,7 +29,7 @@ This is a separately hosted website. There is no theme app extension, app proxy,
 ### Customer flow
 
 1. Choose exchange (`ZAMENA`) or refund (`REFUNDACIJA`).
-2. Enter **both** the order number and phone number. The server finds the order by number and compares the phone with the order/shipping phone after Serbian phone normalization. The README's suggestion that either value alone works is incorrect.
+2. Search by phone and select a matching order, or enter the order number and phone together. The server checks normalized order and shipping phone numbers. See [phone search setup](docs/PHONE_NUMBERS.md).
 3. Select returned line items. The UI uses the full ordered quantity for each selected line; there is no partial-quantity selector.
 4. For an exchange, select another variant of the same product or a different active product with stock. A variant is selectable only when Shopify reports it available for sale and its inventory quantity is greater than zero.
 5. For a refund, select a reason per item, provide an 18-digit bank account, account owner, received date, and acceptance of the refund terms. The bank check validates digit count, not account ownership or checksum. The 14-day condition is displayed and acknowledged; elapsed days are not enforced.
@@ -93,7 +93,7 @@ Create an app using **Start from Dev Dashboard**, give it a staging name, and re
 
 The code already exchanges these credentials for a token and caches it until shortly before expiry. This is the **client credentials grant**, rather than Shopify's separate session-token exchange flow. The app and store must belong to the same Shopify organization. Collaborator access to a client's store does not satisfy this condition; that deployment would need another supported OAuth flow implemented in the app. [Client credentials requirements](https://shopify.dev/docs/apps/build/authentication-authorization/client-credentials-grant)
 
-The query reads names, addresses, phone, and email from order fields. Avoiding the `customer` object does not remove protected-customer-data requirements. Configure access to the necessary fields where required by your app configuration; development-only testing does not need the production review. [Protected customer data](https://shopify.dev/docs/apps/launch/protected-customer-data)
+Order verification reads order and shipping phones and the shipping country. The customer supplies their contact details. Avoiding the `customer` object does not remove protected-customer-data requirements. Configure access to the necessary fields where required by your app configuration; development-only testing does not need the production review. [Protected customer data](https://shopify.dev/docs/apps/launch/protected-customer-data)
 
 Use `SHOPIFY_API_VERSION=2026-10` for the staging evaluation, then run the connected tests below. The existing queries passed schema validation for that version, with deprecation notices for image fields. The bundled `2024-10` default is retired; Shopify silently serves the oldest accessible stable version when a requested version is inaccessible. Do not rely on this fallback. [API versioning](https://shopify.dev/docs/api/usage/versioning)
 
@@ -219,6 +219,7 @@ Run demo checks first, then repeat the connected cases with demo disabled. Check
 
 | Test | Expected result / observation |
 | --- | --- |
+| Phone search on both forms | Newest matching order first, thumbnails and quantities visible, saved customer details omitted |
 | Correct order + matching phone | Order and its live Shopify items load |
 | `#1001` vs `1001`; local vs `+381` phone | Equivalent values find the same order |
 | Wrong phone or nonexistent number | Same generic not-found response; no order details |
