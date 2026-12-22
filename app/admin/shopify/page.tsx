@@ -1,3 +1,4 @@
+import { PhoneSearchSetup } from "./PhoneSearchSetup";
 import { redirect } from "next/navigation";
 import { connectionAdministrator } from "@/lib/shopify/oauth-admin";
 import { getConfiguredShops } from "@/lib/shopify/shops";
@@ -5,6 +6,7 @@ import { createOAuthConnectionStore } from "@/lib/shopify/oauth-storage";
 import { getShopifyAppUrl, OAUTH_CALLBACK_PATH } from "@/lib/shopify/oauth";
 import { tokenEncryptionKey } from "@/lib/shopify/oauth-crypto";
 
+export const maxDuration = 60;
 export const dynamic = "force-dynamic";
 
 export default async function ShopifyConnectionPage({ searchParams }: { searchParams: { connection?: string } }) {
@@ -43,6 +45,7 @@ export default async function ShopifyConnectionPage({ searchParams }: { searchPa
           </> : <p className="text-gray-600">Prodavnica koristi postojeći način autentifikacije. OAuth se uključuje promenljivom SHOPIFY_AUTH_MODE{shops.indexOf(shop) === 1 ? "_2" : ""}=oauth.</p>}
         </article>;
       })}
+      {shops.length > 0 && <PhoneSearchSetup />}
       {shops.length === 0 && <p>Shopify prodavnica nije konfigurisana.</p>}
       <p className="text-sm text-gray-600">Callback putanja: <code>{OAUTH_CALLBACK_PATH}</code>. Povezivanje koristi postojeće dozvole za čitanje porudžbina i proizvoda i za app proxy.</p>
     </section>
