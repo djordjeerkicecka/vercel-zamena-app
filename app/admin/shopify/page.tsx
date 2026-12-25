@@ -1,7 +1,7 @@
 import { PhoneSearchSetup } from "./PhoneSearchSetup";
 import { redirect } from "next/navigation";
 import { connectionAdministrator } from "@/lib/shopify/oauth-admin";
-import { getConfiguredShops, jbPopupShop } from "@/lib/shopify/shops";
+import { getConfiguredShops, jbPopupShop, tenziaPopupShop } from "@/lib/shopify/shops";
 import { createOAuthConnectionStore } from "@/lib/shopify/oauth-storage";
 import { getShopifyAppUrl, OAUTH_CALLBACK_PATH } from "@/lib/shopify/oauth";
 import { tokenEncryptionKey } from "@/lib/shopify/oauth-crypto";
@@ -18,6 +18,8 @@ export default async function ShopifyConnectionPage({ searchParams }: { searchPa
     const jb = jbPopupShop();
     if (jb) shops.push(jb);
   } catch { console.error("Invalid JB popup configuration"); }
+  const popup = tenziaPopupShop();
+  if (popup) shops.push(popup);
   const connections = await Promise.all(shops.map(async (shop) => {
     if (shop.authMode !== "oauth") return { shop, connection: null, storageReady: true };
     try { return { shop, connection: await createOAuthConnectionStore().load(shop), storageReady: true }; }
@@ -33,7 +35,7 @@ export default async function ShopifyConnectionPage({ searchParams }: { searchPa
       {connections.map(({ shop, connection, storageReady }) => {
         const refreshExpired = connection && Date.parse(connection.refresh_expires_at) <= Date.now();
         const connected = connection && !connection.reauthorization_required && !refreshExpired;
-        return <article key={shop.domain} className="card space-y-3">
+        return <article key={shop.domain + ":" + shop.clientId} className="card space-y-3">
           <h2 className="text-lg font-semibold">{shop.name}</h2>
           <p>{shop.domain}</p>
           {shop.authMode === "oauth" ? <>
@@ -41,6 +43,7 @@ export default async function ShopifyConnectionPage({ searchParams }: { searchPa
             {!storageReady && <p role="alert" className="text-red-700">Primenite migraciju 0005 za Shopify veze i proverite dozvole baze.</p>}
             {connection && <p className="text-sm text-gray-600">Dozvole: {connection.scope}</p>}
             <form method="post" action="/api/shopify/auth">
+              {shop.tenziaPopup && <input type="hidden" name="app" value="tenzia-popup" />}
               <input type="hidden" name="shop" value={shop.domain} />
               <button className="btn-primary" disabled={!configurationReady || !storageReady || !shop.clientId || !shop.clientSecret}>
                 {connected ? "Ponovo poveži prodavnicu" : "Poveži prodavnicu sa Shopify-jem"}
