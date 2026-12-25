@@ -21,11 +21,10 @@ export async function POST(request: Request) {
     if (!phone || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return reply(400);
     const session = verifySession(shop, body.sessionToken, email);
     if (!session) return reply(403);
-    if (await take(shop, "token:" + session.marker)) {
-      await savePopupPhone(shop, { ...session, email, phone, viber: body.viber });
-    }
-    // Do not expose email existence, eligibility or a phone collision to the caller.
-    return reply(204);
+    // Bound retries without treating an earlier failed attempt as success.
+    if (!await take(shop, "token:" + session.marker, 5)) return reply(409);
+    const saved = await savePopupPhone(shop, { ...session, email, phone, viber: body.viber });
+    return reply(saved ? 204 : 409);
   } catch {
     console.error("JB popup: customer operation unavailable");
     return reply(503);
