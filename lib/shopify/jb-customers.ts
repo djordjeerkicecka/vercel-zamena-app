@@ -30,7 +30,7 @@ export function eligible(customer: Customer, data: Submission) {
   const now = Date.now();
   return !!customer.id && customer.defaultPhoneNumber === null &&
     customer.defaultEmailAddress?.emailAddress.toLowerCase() === data.email &&
-    created >= data.issuedAt && created <= now && now - created < lifetime * 1000 &&
+    created <= now && now - created <= lifetime * 1000 &&
     customer.tags.includes("popup-2027") && customer.tags.includes(data.marker) &&
     !customer.tags.includes("popup-telefon");
 }
