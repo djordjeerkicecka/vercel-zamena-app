@@ -18,7 +18,7 @@ const lookup = `query PopupCustomer($email: String!) {
   }
 }`;
 const update = `mutation PopupPhone($input: CustomerInput!) {
-  customerUpdate(input: $input) { customer { id } userErrors { field } }
+  customerUpdate(input: $input) { customer { id defaultPhoneNumber { phoneNumber } } userErrors { field message } }
 }`;
 const tags = `mutation PopupTags($id: ID!, $add: [String!]!, $remove: [String!]!) {
   tagsAdd(id: $id, tags: $add) { userErrors { field } }
@@ -50,32 +50,46 @@ export async function savePopupPhone(shop: ShopConfig, data: Submission) {
   }
   if (!customer || !eligible(customer, data)) {
     console.info("JB popup: customer missing or ineligible");
-    return;
+    return false;
   }
   const id = customer.id;
-  if (!await take(shop, "customer:" + id)) return;
+  if (!await take(shop, "customer:" + id, 1, 30)) return false;
   // Re-read after acquiring the per-customer claim to avoid stale overwrites.
   customer = await find();
-  if (!customer || customer.id !== id || !eligible(customer, data)) return;
+  if (!customer || customer.id !== id || !eligible(customer, data)) return false;
 
   const { customerUpdate } = await shopifyGraphQLForShop<{
-    customerUpdate: Result & { customer: { id: string } | null }
+    customerUpdate: { customer: Pick<Customer, "id" | "defaultPhoneNumber"> | null; userErrors: { field: string[] | null; message: string }[] }
   }>(shop, update, { input: { id, phone: data.phone } });
   if (customerUpdate.userErrors.length) {
     if (!customerUpdate.userErrors.every(error => error.field?.includes("phone"))) {
       throw new Error("Customer update failed");
     }
-    console.warn("JB popup: Shopify rejected phone, saving tags only");
-  } else if (customerUpdate.customer?.id !== id) {
-    throw new Error("Unconfirmed customer");
+    // Never log raw Shopify messages, which may contain customer data.
+    const reason = customerUpdate.userErrors.map(({ message }) =>
+      /taken|already|in use/i.test(message) ? "in_use" :
+      /invalid|not valid|format/i.test(message) ? "invalid" : "other"
+    );
+    console.warn("JB popup: Shopify rejected phone", reason);
+    return false;
+  }
+  const saved = customerUpdate.customer;
+  if (saved?.id !== id || saved.defaultPhoneNumber?.phoneNumber !== data.phone) {
+    console.warn("JB popup: phone write not confirmed");
+    return false;
   }
 
   // Viber consent does not authorize an SMS subscription.
-  const result = await shopifyGraphQLForShop<{ tagsAdd: Result; tagsRemove: Result }>(shop, tags, {
-    id, add: ["popup-telefon", data.viber ? "viber-da" : "viber-ne"],
-    remove: [data.marker, data.viber ? "viber-ne" : "viber-da"],
-  });
-  if (result.tagsAdd.userErrors.length || result.tagsRemove.userErrors.length) {
-    throw new Error("Customer tagging failed");
+  try {
+    const result = await shopifyGraphQLForShop<{ tagsAdd: Result; tagsRemove: Result }>(shop, tags, {
+      id, add: ["popup-telefon", data.viber ? "viber-da" : "viber-ne"],
+      remove: [data.marker, data.viber ? "viber-ne" : "viber-da"],
+    });
+    if (result.tagsAdd.userErrors.length || result.tagsRemove.userErrors.length) {
+      throw new Error("Customer tagging failed");
+    }
+  } catch {
+    console.error("JB popup: phone saved but tagging failed");
   }
+  return true;
 }
