@@ -40,7 +40,7 @@ export function verifySession(shop: ShopConfig, token: string, email: string) {
 }
 
 export async function verifyProxy(shop: ShopConfig, query: URLSearchParams) {
-  if (query.get("shop") !== shop.domain || query.get("path_prefix") !== "/apps/jb" ||
+  if (query.get("shop") !== shop.domain || query.get("path_prefix") !== "/apps/jb-telefon" ||
       query.has("hmac") || !hex.test(query.get("signature") || "") ||
       !/^\d{10}$/.test(query.get("timestamp") || "") ||
       Array.from(query.keys()).some(key => query.getAll(key).length !== 1)) return false;
