@@ -14,6 +14,7 @@ export interface ShopConfig {
   adminToken?: string; // legacy permanent token, if any
   authMode?: "client_credentials" | "oauth";
   popupOnly?: boolean;
+  tenziaPopup?: boolean;
 }
 
 /** Accept a bare Shopify domain or its root HTTPS URL; never allow paths or other hosts. */
@@ -93,4 +94,17 @@ export function jbPopupShop(): ShopConfig | null {
   }
   return { id: domain, domain, name: "JB Jewellery (samo popup)", clientId, clientSecret,
     authMode: "oauth", popupOnly: true };
+}
+
+export function tenziaPopupShop(): ShopConfig | null {
+  const clientId = process.env.SHOPIFY_TENZIA_POPUP_CLIENT_ID?.trim();
+  const clientSecret = process.env.SHOPIFY_TENZIA_POPUP_CLIENT_SECRET?.trim();
+  const domain = "e5uh9b-rn.myshopify.com";
+  const shops = getConfiguredShops();
+  if (!clientId || !clientSecret || !shops.some(s => s.domain === domain) ||
+      shops.some(s => s.clientId === clientId || s.clientSecret === clientSecret) ||
+      clientId === process.env.SHOPIFY_JB_CLIENT_ID?.trim() ||
+      clientSecret === process.env.SHOPIFY_JB_CLIENT_SECRET?.trim()) return null;
+  return { id: domain, domain, name: "TENZIA (samo popup)", clientId, clientSecret,
+    authMode: "oauth", popupOnly: true, tenziaPopup: true };
 }

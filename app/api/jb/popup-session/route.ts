@@ -1,5 +1,5 @@
 import { isIP } from "node:net";
-import { jbPopupShop } from "@/lib/shopify/shops";
+import { jbPopupShop, tenziaPopupShop } from "@/lib/shopify/shops";
 import { hex, issue, readBody, take } from "@/lib/shopify/jb-popup";
 
 export const runtime = "nodejs";
@@ -8,14 +8,15 @@ export const runtime = "nodejs";
 // This route has no Shopify data access and never receives the raw email or phone.
 export async function POST(request: Request) {
   const origin = request.headers.get("origin");
-  if (!origin || !origin.startsWith("https://") ||
-      !process.env.JB_POPUP_ORIGINS?.split(",").map(s => s.trim()).includes(origin)) {
+  const allowed = (list?: string) => !!origin && !!list?.split(",").some(s => s.trim() === origin);
+  const tenzia = allowed(process.env.TENZIA_POPUP_ORIGINS);
+  if (!origin || !origin.startsWith("https://") || tenzia === allowed(process.env.JB_POPUP_ORIGINS)) {
     return new Response(null, { status: 403 });
   }
   const headers = { "Access-Control-Allow-Origin": origin, "Cache-Control": "no-store", Vary: "Origin" };
   const empty = (status: number) => new Response(null, { status, headers });
   try {
-    const shop = jbPopupShop();
+    const shop = tenzia ? tenziaPopupShop() : jbPopupShop();
     if (!shop) return empty(503);
     const ip = request.headers.get("x-vercel-forwarded-for") || request.headers.get("x-forwarded-for");
     if (!ip || !isIP(ip)) return empty(403);

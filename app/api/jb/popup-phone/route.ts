@@ -1,4 +1,4 @@
-import { jbPopupShop } from "@/lib/shopify/shops";
+import { jbPopupShop, tenziaPopupShop } from "@/lib/shopify/shops";
 import { normalizePhone, readBody, take, verifyProxy, verifySession } from "@/lib/shopify/jb-popup";
 import { savePopupPhone } from "@/lib/shopify/jb-customers";
 
@@ -10,7 +10,7 @@ function reply(status: number) {
 
 export async function POST(request: Request) {
   try {
-    const shop = jbPopupShop();
+    const shop = new URL(request.url).searchParams.get("path_prefix") === "/apps/tenzia" ? tenziaPopupShop() : jbPopupShop();
     if (!shop || !await verifyProxy(shop, new URL(request.url).searchParams)) return reply(403);
     const body = await readBody(request);
     if (typeof body.email !== "string" || typeof body.phone !== "string" ||
