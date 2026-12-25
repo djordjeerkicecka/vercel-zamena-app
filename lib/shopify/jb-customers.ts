@@ -25,11 +25,12 @@ const tags = `mutation PopupTags($id: ID!, $add: [String!]!, $remove: [String!]!
   tagsRemove(id: $id, tags: $remove) { userErrors { field } }
 }`;
 
-export function eligible(customer: Customer, data: Submission) {
+export function eligible(customer: Customer, data: Submission, tenziaPopup = false) {
   const created = Date.parse(customer.createdAt);
   const now = Date.now();
   return !!customer.id && customer.defaultPhoneNumber === null &&
     customer.defaultEmailAddress?.emailAddress.toLowerCase() === data.email &&
+    (!tenziaPopup || created >= data.issuedAt) &&
     created <= now && now - created <= lifetime * 1000 &&
     customer.tags.includes("popup-2027") && customer.tags.includes(data.marker) &&
     !customer.tags.includes("popup-telefon");
@@ -48,7 +49,7 @@ export async function savePopupPhone(shop: ShopConfig, data: Submission) {
     await new Promise(resolve => setTimeout(resolve, delay));
     customer = await find();
   }
-  if (!customer || !eligible(customer, data)) {
+  if (!customer || !eligible(customer, data, shop.tenziaPopup)) {
     console.info("JB popup: customer missing or ineligible");
     return false;
   }
@@ -56,7 +57,7 @@ export async function savePopupPhone(shop: ShopConfig, data: Submission) {
   if (!await take(shop, "customer:" + id, 1, 30)) return false;
   // Re-read after acquiring the per-customer claim to avoid stale overwrites.
   customer = await find();
-  if (!customer || customer.id !== id || !eligible(customer, data)) return false;
+  if (!customer || customer.id !== id || !eligible(customer, data, shop.tenziaPopup)) return false;
 
   const { customerUpdate } = await shopifyGraphQLForShop<{
     customerUpdate: { customer: Pick<Customer, "id" | "defaultPhoneNumber"> | null; userErrors: { field: string[] | null; message: string }[] }
