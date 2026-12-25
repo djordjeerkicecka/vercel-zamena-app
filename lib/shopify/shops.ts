@@ -13,6 +13,7 @@ export interface ShopConfig {
   clientSecret?: string;
   adminToken?: string; // legacy permanent token, if any
   authMode?: "client_credentials" | "oauth";
+  popupOnly?: boolean;
 }
 
 /** Accept a bare Shopify domain or its root HTTPS URL; never allow paths or other hosts. */
@@ -78,4 +79,18 @@ export function getPrimaryShop(): ShopConfig {
 export function shopAdminOrderUrl(shop: ShopConfig, orderNumericId: string): string {
   const shopName = shop.domain.replace(".myshopify.com", "");
   return `https://admin.shopify.com/store/${shopName}/orders/${orderNumericId}`;
+}
+
+// Dedicated credentials. Never register JB for order lookup, tickets or shipping.
+export function jbPopupShop(): ShopConfig | null {
+  const host = process.env.SHOPIFY_JB_DOMAIN;
+  const clientId = process.env.SHOPIFY_JB_CLIENT_ID?.trim();
+  const clientSecret = process.env.SHOPIFY_JB_CLIENT_SECRET?.trim();
+  if (!host || !clientId || !clientSecret) return null;
+  const domain = normalizeShopDomain(host);
+  if (getConfiguredShops().some(shop => shop.domain === domain || shop.clientId === clientId)) {
+    throw new Error("JB popup zahteva zasebnu prodavnicu i Shopify aplikaciju.");
+  }
+  return { id: domain, domain, name: "JB Jewellery (samo popup)", clientId, clientSecret,
+    authMode: "oauth", popupOnly: true };
 }
