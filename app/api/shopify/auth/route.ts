@@ -1,3 +1,4 @@
+import { tenziaPopupShop } from "@/lib/shopify/shops";
 import { NextRequest, NextResponse } from "next/server";
 import { connectionAdministrator, privateResponse } from "@/lib/shopify/oauth-admin";
 import { configuredOAuthShop, createOAuthBinding, getShopifyAppUrl, oauthFailureCategory,
@@ -18,7 +19,9 @@ export async function POST(request: NextRequest) {
     }
     const form = await request.formData();
     const domain = form.getAll("shop");
-    const shop = configuredOAuthShop(domain.length === 1 && typeof domain[0] === "string" ? domain[0] : null);
+    const target = domain.length === 1 && typeof domain[0] === "string" ? domain[0] : null;
+    const shop = form.get("app") === "tenzia-popup" ? tenziaPopupShop() : configuredOAuthShop(target);
+    if (!shop || shop.domain !== target) throw new Error("Invalid store");
     tokenEncryptionKey();
     // Verify storage before sending the merchant to approve permissions.
     await createOAuthConnectionStore().load(shop);
