@@ -2,7 +2,7 @@ import { Session } from "@shopify/shopify-api";
 import { randomUUID } from "node:crypto";
 import { createSupabaseServiceRoleClient } from "../supabase/server";
 import { encryptOAuthSession } from "./oauth-crypto";
-import { SHOPIFY_SCOPES } from "./oauth";
+import { scopesForShop } from "./oauth";
 import type { ShopConfig } from "./shops";
 
 export interface OAuthConnection {
@@ -27,7 +27,7 @@ export function validateOfflineSession(session: Session, shop: ShopConfig): void
       !session.refreshToken || !session.expires || !session.refreshTokenExpires ||
       !Number.isFinite(session.expires.getTime()) || !Number.isFinite(session.refreshTokenExpires.getTime()) ||
       session.expires.getTime() <= Date.now() || session.refreshTokenExpires.getTime() <= Date.now() ||
-      !SHOPIFY_SCOPES.every((scope) => new Set(session.scope?.split(",").map((entry) => entry.trim())).has(scope))) {
+      !session.isScopeIncluded(scopesForShop(shop))) {
     throw new Error("Shopify nije vratio važeći offline token sa potrebnim dozvolama.");
   }
 }
