@@ -15,6 +15,7 @@
 !/supabase/migrations/0005_shopify_oauth.sql
 !/supabase/migrations/0008_tz_ticket_numbers.sql
 !/supabase/migrations/0009_order_phone_index.sql
+!/supabase/migrations/0010_jb_popup.sql
 
 #13123123
 

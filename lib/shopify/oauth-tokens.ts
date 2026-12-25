@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Session } from "@shopify/shopify-api";
 import { decryptOAuthSession } from "./oauth-crypto";
-import { shopifyOAuth, SHOPIFY_SCOPES } from "./oauth";
+import { shopifyOAuth, scopesForShop } from "./oauth";
 import { createOAuthConnectionStore, validateOfflineSession, type OAuthConnectionStore } from "./oauth-storage";
 import type { ShopConfig } from "./shops";
 
@@ -25,7 +25,7 @@ export async function resolveOAuthAccess(
     const connection = await store.load(shop);
     if (!connection || connection.reauthorization_required) throw new ShopifyReconnectRequired();
     const session = decryptOAuthSession(connection.encrypted_session, shop);
-    if (!session.isScopeIncluded(SHOPIFY_SCOPES)) {
+    if (!session.isScopeIncluded(scopesForShop(shop))) {
       await store.invalidate(shop, connection.revision);
       throw new ShopifyReconnectRequired();
     }

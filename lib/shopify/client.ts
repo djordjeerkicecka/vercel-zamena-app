@@ -78,7 +78,7 @@ export async function shopifyGraphQLForShop<T>(
 ): Promise<T> {
   const access = await getAccessToken(shop);
 
-  const res = await fetch(`https://${shop.domain}/admin/api/${API_VERSION}/graphql.json`, {
+  const res = await fetch(`https://${shop.domain}/admin/api/${shop.popupOnly ? "2026-10" : API_VERSION}/graphql.json`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
